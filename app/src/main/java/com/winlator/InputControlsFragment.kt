@@ -9,7 +9,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,13 +41,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.winlator.contentdialog.ContentDialog
@@ -55,6 +56,8 @@ import com.winlator.core.HttpUtils
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.InputControlsView
 import org.json.JSONException
@@ -337,149 +340,153 @@ private fun InputControlsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.profile), color = MaterialTheme.colorScheme.onBackground)
+        WinlatorCard {
+            WinlatorGroupTitle(stringResource(R.string.profile))
 
-        ProfileRow(
-            currentProfile = currentProfile,
-            profiles = profiles,
-            onProfileSelected = onProfileSelected,
-            onAddProfile = onAddProfile,
-            onEditProfile = onEditProfile,
-            onDuplicateProfile = onDuplicateProfile,
-            onRemoveProfile = onRemoveProfile,
-        )
+            ProfileRow(
+                currentProfile = currentProfile,
+                profiles = profiles,
+                onProfileSelected = onProfileSelected,
+                onAddProfile = onAddProfile,
+                onEditProfile = onEditProfile,
+                onDuplicateProfile = onDuplicateProfile,
+                onRemoveProfile = onRemoveProfile,
+            )
+        }
 
-        Text(stringResource(R.string.cursor_speed), color = MaterialTheme.colorScheme.onBackground)
+        WinlatorCard {
+            WinlatorGroupTitle(stringResource(R.string.mouse))
 
-        var cursorSpeed by remember(currentProfile) { mutableStateOf((currentProfile?.getCursorSpeed() ?: 1f) * 100f) }
-        Slider(
-            value = cursorSpeed,
-            onValueChange = { cursorSpeed = it },
-            valueRange = 10f..250f,
-            onValueChangeFinished = { onCursorSpeedChanged(cursorSpeed) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+            Text(
+                text = stringResource(R.string.cursor_speed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        Text(stringResource(R.string.overlay_opacity), color = MaterialTheme.colorScheme.onBackground)
+            var cursorSpeed by remember(currentProfile) { mutableStateOf((currentProfile?.getCursorSpeed() ?: 1f) * 100f) }
+            Slider(
+                value = cursorSpeed,
+                onValueChange = { cursorSpeed = it },
+                valueRange = 10f..250f,
+                onValueChangeFinished = { onCursorSpeedChanged(cursorSpeed) },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-        var overlayOpacity by remember { mutableStateOf(initialOverlayOpacity) }
-        Slider(
-            value = overlayOpacity,
-            onValueChange = { overlayOpacity = it },
-            valueRange = 10f..100f,
-            steps = 17,
-            onValueChangeFinished = { onOverlayOpacityChanged(overlayOpacity) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+            Text(
+                text = stringResource(R.string.overlay_opacity),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        CheckBoxRow(
-            text = stringResource(R.string.disable_mouse_input),
-            checked = currentProfile?.isDisableMouseInput ?: false,
-            onCheckedChange = { checked ->
-                currentProfile?.let {
-                    it.setDisableMouseInput(checked)
-                    it.save()
+            var overlayOpacity by remember { mutableStateOf(initialOverlayOpacity) }
+            Slider(
+                value = overlayOpacity,
+                onValueChange = { overlayOpacity = it },
+                valueRange = 10f..100f,
+                steps = 17,
+                onValueChangeFinished = { onOverlayOpacityChanged(overlayOpacity) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            CheckBoxRow(
+                text = stringResource(R.string.disable_mouse_input),
+                checked = currentProfile?.isDisableMouseInput ?: false,
+                onCheckedChange = { checked ->
+                    currentProfile?.let {
+                        it.setDisableMouseInput(checked)
+                        it.save()
+                    }
+                },
+            )
+
+            CheckBoxRow(
+                text = stringResource(R.string.hide_mouse_cursor),
+                checked = currentProfile?.isHideMouseCursor ?: false,
+                enabled = currentProfile != null,
+                onCheckedChange = { checked ->
+                    currentProfile?.let {
+                        it.setHideMouseCursor(checked)
+                        it.save()
+                    }
+                },
+            )
+        }
+
+        WinlatorCard {
+            Row(Modifier.fillMaxWidth()) {
+                var importMenuExpanded by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { importMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.import_profile))
+                    }
+                    DropdownMenu(
+                        expanded = importMenuExpanded,
+                        onDismissRequest = { importMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.open_file)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_folder_open), null) },
+                            onClick = { importMenuExpanded = false; onImportOpenFile() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.download_file)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_download), null) },
+                            onClick = { importMenuExpanded = false; onImportDownload() },
+                        )
+                    }
                 }
-            },
-        )
-
-        CheckBoxRow(
-            text = stringResource(R.string.hide_mouse_cursor),
-            checked = currentProfile?.isHideMouseCursor ?: false,
-            enabled = currentProfile != null,
-            onCheckedChange = { checked ->
-                currentProfile?.let {
-                    it.setHideMouseCursor(checked)
-                    it.save()
-                }
-            },
-        )
-
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        )
-
-        Row(Modifier.fillMaxWidth()) {
-            var importMenuExpanded by remember { mutableStateOf(false) }
-            Box(Modifier.weight(1f)) {
+                Spacer(Modifier.width(8.dp))
                 OutlinedButton(
-                    onClick = { importMenuExpanded = true },
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onExportProfile,
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text(stringResource(R.string.import_profile))
-                }
-                DropdownMenu(
-                    expanded = importMenuExpanded,
-                    onDismissRequest = { importMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.open_file)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_folder_open), null) },
-                        onClick = { importMenuExpanded = false; onImportOpenFile() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.download_file)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_download), null) },
-                        onClick = { importMenuExpanded = false; onImportDownload() },
-                    )
+                    Text(stringResource(R.string.export_profile))
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(
-                onClick = onExportProfile,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.export_profile))
-            }
-        }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        )
+            Spacer(Modifier.height(8.dp))
 
-        Button(
-            onClick = onOpenControlsEditor,
-            modifier = Modifier
-                .width(240.dp)
-                .align(Alignment.CenterHorizontally),
-        ) {
-            Text(stringResource(R.string.controls_editor))
-        }
-
-        Text(
-            text = stringResource(R.string.external_controllers),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-
-        if (controllers.isEmpty()) {
-            Box(
+            Button(
+                onClick = onOpenControlsEditor,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
-                contentAlignment = Alignment.Center,
+                    .width(240.dp)
+                    .align(Alignment.CenterHorizontally),
             ) {
-                Text(
-                    text = stringResource(R.string.no_items_to_display),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Text(stringResource(R.string.controls_editor))
             }
         }
-        else {
-            val bindingsText = stringResource(R.string.bindings).lowercase(Locale.ENGLISH)
-            controllers.forEach { controller ->
-                ControllerListItem(
-                    controller = controller,
-                    bindingsText = bindingsText,
-                    onClick = { onControllerClick(controller) },
-                    onRemove = { onControllerRemove(controller) },
-                )
+
+        WinlatorCard {
+            WinlatorGroupTitle(stringResource(R.string.external_controllers))
+
+            if (controllers.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.no_items_to_display),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            else {
+                val bindingsText = stringResource(R.string.bindings).lowercase(Locale.ENGLISH)
+                controllers.forEach { controller ->
+                    ControllerListItem(
+                        controller = controller,
+                        bindingsText = bindingsText,
+                        onClick = { onControllerClick(controller) },
+                        onRemove = { onControllerRemove(controller) },
+                    )
+                }
             }
         }
     }
@@ -502,22 +509,26 @@ private fun ProfileRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
+            val shape = RoundedCornerShape(8.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
                     .clickable { profileMenuExpanded = true }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = currentProfile?.name ?: "-- ${stringResource(R.string.select_profile)} --",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text("▾", color = MaterialTheme.colorScheme.onSurface)
+                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             DropdownMenu(
                 expanded = profileMenuExpanded,
@@ -575,8 +586,8 @@ private fun CheckBoxRow(
         )
         Text(
             text = text,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

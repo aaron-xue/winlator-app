@@ -3,6 +3,7 @@ package com.winlator.ui
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.winlator.R
@@ -38,6 +42,9 @@ private val navItems = listOf(
     NavItem(R.id.menu_item_settings, R.drawable.icon_settings, R.string.settings),
     NavItem(R.id.menu_item_about, R.drawable.icon_about, R.string.about),
 )
+
+private val NavPanelBackground = Color(0xFF161622)
+private val NavToolbarBackground = Color(0xFF14141E)
 
 @Composable
 fun MainScreen(
@@ -59,6 +66,8 @@ fun MainScreen(
                     Toolbar(context).apply {
                         id = R.id.Toolbar
                         title = context.getString(R.string.app_name)
+                        setBackgroundColor(NavToolbarBackground.toArgb())
+                        setTitleTextColor(android.graphics.Color.WHITE)
                         onToolbarReady(this)
                     }
                 },
@@ -71,6 +80,13 @@ fun MainScreen(
     }
 }
 
+private fun Color.toArgb(): Int = android.graphics.Color.argb(
+    (alpha * 255).toInt(),
+    (red * 255).toInt(),
+    (green * 255).toInt(),
+    (blue * 255).toInt(),
+)
+
 @Composable
 private fun NavigationPanel(
     selectedItemId: Int,
@@ -78,16 +94,16 @@ private fun NavigationPanel(
 ) {
     Column(
         modifier = Modifier
-            .width(220.dp)
+            .width(232.dp)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(NavPanelBackground)
+            .border(width = 1.dp, color = MaterialTheme.colorScheme.outline),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .padding(start = 16.dp, bottom = 24.dp),
+                .height(120.dp)
+                .padding(start = 20.dp, bottom = 24.dp),
             contentAlignment = Alignment.BottomStart,
         ) {
             Image(
@@ -99,32 +115,49 @@ private fun NavigationPanel(
             )
         }
 
+        Spacer(Modifier.height(4.dp))
+
         navItems.forEach { item ->
             val selected = item.id == selectedItemId
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
-                    )
-                    .clickable { onNavigate(item.id) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(item.icon),
-                    contentDescription = stringResource(item.label),
-                    tint = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = stringResource(item.label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            NavigationItem(item, selected) { onNavigate(item.id) }
         }
+    }
+}
+
+@Composable
+private fun NavigationItem(
+    item: NavItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(item.icon),
+            contentDescription = stringResource(item.label),
+            tint = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = stringResource(item.label),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

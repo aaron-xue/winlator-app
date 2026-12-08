@@ -8,10 +8,13 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +43,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +53,7 @@ import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.UnitUtils
+import com.winlator.ui.WinlatorCard
 import com.winlator.ui.theme.WinlatorTheme
 import java.io.File
 import java.util.Stack
@@ -110,7 +112,11 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
                 )
             }
             else if (currentViewStyle == ViewStyle.LIST) {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     items(itemsList) { item -> ItemView(item, ViewStyle.LIST) }
                 }
             }
@@ -118,6 +124,9 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(gridSpanCount()),
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(itemsList) { item -> ItemView(item, ViewStyle.GRID) }
                 }
@@ -255,28 +264,27 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
     ) {
         var menuExpanded by remember { mutableStateOf(false) }
         if (viewStyle == ViewStyle.LIST) {
-            Column {
+            WinlatorCard(
+                modifier = Modifier.clickable(onClick = onRun),
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onRun)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (subtitle != null) {
                             Text(
                                 text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -300,51 +308,53 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             }
         }
         else {
-            Column(
+            WinlatorCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(186.dp)
-                    .padding(2.dp)
+                    .height(178.dp)
                     .clickable(onClick = onRun),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(16.dp))
-                Icon(icon, contentDescription = null, modifier = Modifier.size(58.dp))
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle != null) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(54.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = subtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                    Icon(
-                        painter = painterResource(runIconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp, 36.dp).clickable(onClick = onRun),
-                    )
-                    Box {
-                        Icon(
-                            painter = painterResource(R.drawable.icon_list_item_menu),
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp, 36.dp).clickable { menuExpanded = true },
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            menuItems()
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(runIconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp, 36.dp).clickable(onClick = onRun),
+                        )
+                        Box {
+                            Icon(
+                                painter = painterResource(R.drawable.icon_list_item_menu),
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp, 36.dp).clickable { menuExpanded = true },
+                            )
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                menuItems()
+                            }
                         }
                     }
                 }
