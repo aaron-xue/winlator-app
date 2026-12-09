@@ -109,13 +109,6 @@ class SettingsActivity : BaseActivity() {
         }
 
         val fragment = currentFragment
-        if (fragment is BaseFileManagerFragment<*>) {
-            if (fragment.onOptionsMenuClicked()) return
-            if (fragment is ContainerFileManagerFragment) {
-                navigate(R.id.menu_item_containers)
-                return
-            }
-        }
 
         if (fragment is ContainerDetailFragment) {
             navigate(R.id.menu_item_containers)
@@ -140,15 +133,6 @@ class SettingsActivity : BaseActivity() {
         }
 
         val fragment = currentFragment
-        if (fragment != null && fragment.isVisible) {
-            if (fragment is BaseFileManagerFragment<*>) {
-                if (fragment.onBackPressed()) return
-                if (fragment is ContainerFileManagerFragment) {
-                    navigate(R.id.menu_item_containers)
-                    return
-                }
-            }
-        }
 
         if (fragment is ContainerDetailFragment) {
             navigate(R.id.menu_item_containers)
@@ -166,7 +150,6 @@ class SettingsActivity : BaseActivity() {
         }
 
         if (itemId == R.id.menu_item_add ||
-            itemId == R.id.menu_item_home ||
             itemId == R.id.menu_item_view_style ||
             itemId == R.id.menu_item_new_folder) {
             return super.onOptionsItemSelected(item)
@@ -175,12 +158,6 @@ class SettingsActivity : BaseActivity() {
         if (editInputControls) {
             setResult(RESULT_OK)
             finish()
-        }
-        else {
-            val fragment = currentFragment
-            if (fragment is BaseFileManagerFragment<*> && fragment.onOptionsMenuClicked()) {
-                return true
-            }
         }
         return true
     }
