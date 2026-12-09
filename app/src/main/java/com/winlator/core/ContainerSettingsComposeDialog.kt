@@ -526,12 +526,12 @@ class ContainerSettingsComposeDialog(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = 8.dp, start = 8.dp, end = 8.dp)
             ) {
                 // Header
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .padding(top = 8.dp, start = 8.dp, end = 8.dp)
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -780,7 +780,7 @@ class ContainerSettingsComposeDialog(
 
 private data class WineConfig(val fontPosition: Int, val dpi: Int, val mouseWarpPosition: Int)
 
-private class WinComponentState(val name: String, val label: String, initialValue: Int) {
+internal class WinComponentState(val name: String, val label: String, initialValue: Int) {
     var value by mutableStateOf(initialValue)
 }
 
@@ -790,7 +790,7 @@ private class DriveState(initialLetter: String, initialPath: String) {
 }
 
 @Composable
-private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+internal fun FieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -800,7 +800,7 @@ private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DropdownField(
+internal fun DropdownField(
     label: String,
     options: List<String>,
     selectedIndex: Int,
@@ -813,7 +813,7 @@ private fun DropdownField(
 }
 
 @Composable
-private fun DropdownSelector(
+internal fun DropdownSelector(
     options: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
@@ -858,7 +858,7 @@ private fun DropdownSelector(
 }
 
 @Composable
-private fun AndroidViewWrap(view: View) {
+internal fun AndroidViewWrap(view: View) {
     AndroidView(
         factory = { view },
         modifier = Modifier
@@ -950,7 +950,7 @@ private fun WineConfigurationTab(
 }
 
 @Composable
-private fun WinComponentsTab(components: List<WinComponentState>, options: List<String>) {
+internal fun WinComponentsTab(components: List<WinComponentState>, options: List<String>) {
     val context = LocalContext.current
     val directX = components.filter { it.name.startsWith("direct") || it.name.startsWith("x") }
     val general = components.filter { !(it.name.startsWith("direct") || it.name.startsWith("x")) }
@@ -979,7 +979,7 @@ private fun WinComponentsTab(components: List<WinComponentState>, options: List<
 }
 
 @Composable
-private fun EnvVarsTab(envVarsView: EnvVarsView) {
+internal fun EnvVarsTab(envVarsView: EnvVarsView) {
     val context = LocalContext.current
     Column {
         AndroidViewWrap(envVarsView)
@@ -1163,7 +1163,7 @@ private fun AdvancedTab(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         Modifier.padding(top = 16.dp, bottom = 4.dp),
@@ -1174,7 +1174,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Sidebar(
+internal fun Sidebar(
     sections: List<Pair<String, ImageVector>>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
@@ -1198,7 +1198,7 @@ private fun Sidebar(
 }
 
 @Composable
-private fun SidebarItem(
+internal fun SidebarItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -1229,7 +1229,7 @@ private fun SidebarItem(
 }
 
 @Composable
-private fun HorizontalSectionMenu(
+internal fun HorizontalSectionMenu(
     labels: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,

@@ -1,0 +1,657 @@
+package com.winlator.contentdialog
+
+import android.app.Dialog
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.preference.PreferenceManager
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.winlator.R
+import com.winlator.SettingsFragment
+import com.winlator.ShortcutsFragment
+import com.winlator.box64.Box64PresetManager
+import com.winlator.container.Container
+import com.winlator.container.DXWrapperPicker
+import com.winlator.container.GraphicsDriverPicker
+import com.winlator.container.GraphicsDrivers
+import com.winlator.container.Shortcut
+import com.winlator.core.AndroidViewWrap
+import com.winlator.core.AppUtils
+import com.winlator.core.DropdownField
+import com.winlator.core.DropdownSelector
+import com.winlator.core.EnvVars
+import com.winlator.core.EnvVarsTab
+import com.winlator.core.FieldLabel
+import com.winlator.core.FileUtils
+import com.winlator.core.HorizontalSectionMenu
+import com.winlator.core.KeyValueSet
+import com.winlator.core.SectionTitle
+import com.winlator.core.Sidebar
+import com.winlator.core.StringUtils
+import com.winlator.core.WinComponentState
+import com.winlator.core.WinComponentsTab
+import com.winlator.core.WineUtils
+import com.winlator.inputcontrols.ControlsProfile
+import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.ui.theme.WinlatorTheme
+import com.winlator.widget.EnvVarsView
+import com.winlator.win32.MSLink
+import com.winlator.win32.PEParser
+import com.winlator.winhandler.GamepadHandler
+import java.io.File
+
+class ShortcutSettingsDialog(
+    private val fragment: ShortcutsFragment,
+    private val shortcut: Shortcut,
+) {
+    private var dialog: Dialog? = null
+    private var onDismissCallback: (() -> Unit)? = null
+    private val inputControlsManager by lazy { InputControlsManager(fragment.requireContext()) }
+
+    fun show(onDismiss: (() -> Unit)? = null) {
+        onDismissCallback = onDismiss
+        val activity = fragment.requireActivity()
+        if (dialog != null || activity.isFinishing || activity.isDestroyed) return
+
+        val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
+        val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
+
+        val d = Dialog(activity, R.style.ContentDialog)
+        dialog = d
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        d.setCancelable(true)
+        d.setCanceledOnTouchOutside(false)
+        d.setOnDismissListener {
+            dialog = null
+            onDismissCallback?.invoke()
+        }
+
+        val composeView = ComposeView(activity)
+        composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        composeView.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+
+        if (activity is LifecycleOwner) composeView.setViewTreeLifecycleOwner(activity)
+        if (activity is SavedStateRegistryOwner) composeView.setViewTreeSavedStateRegistryOwner(activity)
+
+        composeView.setContent {
+            WinlatorTheme(darkTheme = darkTheme) {
+                SettingsContent(onClose = { d.dismiss() })
+            }
+        }
+
+        d.setContentView(composeView)
+        d.window?.let { window -> applyFullscreen(window) }
+
+        d.show()
+
+        d.window?.decorView?.post {
+            d.window?.let { window -> hideSystemBars(window) }
+        }
+    }
+
+    private fun applyFullscreen(window: Window) {
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        window.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT
+        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+    }
+
+    private fun hideSystemBars(window: Window) {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    @Composable
+    private fun SettingsContent(onClose: () -> Unit) {
+        val context = fragment.requireContext()
+        val view = LocalView.current
+
+        val screenSizeOptions = context.resources.getStringArray(R.array.screen_size_entries).toList()
+        val audioDriverOptions = context.resources.getStringArray(R.array.audio_driver_entries).toList()
+        val dinputMapperTypeOptions = context.resources.getStringArray(R.array.dinput_mapper_type_entries).toList()
+        val winComponentOptions = context.resources.getStringArray(R.array.wincomponent_entries).toList()
+        val box64Presets = Box64PresetManager.getPresets(context)
+
+        val extraArgsMenuOptions = remember {
+            listOf(
+                "-force-gfx-direct",
+                "-force-d3d11-singlethreaded",
+                "-force-dx9",
+                "-force-d3d9",
+                "-force-d3d11",
+                "/d3d9",
+            )
+        }
+
+        // Name
+        var name by remember { mutableStateOf(shortcut.name) }
+
+        // Exec args
+        var execArgs by remember { mutableStateOf(shortcut.getExtra("execArgs")) }
+
+        // Screen size
+        val screenSizeValue = shortcut.getExtra("screenSize", shortcut.container.screenSize)
+        var screenSizePosition by remember { mutableStateOf(resolveScreenSizePosition(screenSizeOptions, screenSizeValue)) }
+        val customScreenSize = remember { resolveScreenSizeCustom(screenSizeOptions, screenSizeValue) }
+        var customWidth by remember { mutableStateOf(customScreenSize.first) }
+        var customHeight by remember { mutableStateOf(customScreenSize.second) }
+
+        // Graphics driver
+        val oldGraphicsDriverConfig = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig)
+        val selectedGraphicsDriver = shortcut.getExtra("graphicsDriver", shortcut.container.graphicsDriver)
+        val (graphicsDriverContainer, graphicsDriverPicker) = remember {
+            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            val picker = GraphicsDriverPicker(containerView, selectedGraphicsDriver, oldGraphicsDriverConfig)
+            containerView to picker
+        }
+
+        // DX wrapper
+        val oldDXWrapperConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
+        val selectedDXWrapper = shortcut.getExtra("dxwrapper", shortcut.container.dxWrapper)
+        val (dxWrapperContainer, dxWrapperPicker) = remember {
+            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            val picker = DXWrapperPicker(containerView, graphicsDriverPicker, selectedDXWrapper, oldDXWrapperConfig)
+            containerView to picker
+        }
+
+        // Audio driver
+        val audioDriverIdentifier = shortcut.getExtra("audioDriver", shortcut.container.audioDriver)
+        var audioDriverPosition by remember {
+            mutableStateOf(audioDriverOptions.indexOfFirst { StringUtils.parseIdentifier(it) == audioDriverIdentifier }.coerceAtLeast(0))
+        }
+        val audioDriverConfigAnchor = remember {
+            View(context).apply {
+                tag = shortcut.getExtra("audioDriverConfig", shortcut.container.audioDriverConfig)
+            }
+        }
+
+        // Box64 preset
+        val defaultBox64Preset = shortcut.getExtra("box64Preset", shortcut.container.box64Preset)
+        var box64PresetPosition by remember {
+            mutableStateOf(box64Presets.indexOfFirst { it.id == defaultBox64Preset }.coerceAtLeast(0))
+        }
+
+        // Controls profile
+        val controlsProfiles = remember { inputControlsManager.getProfiles(true) }
+        val controlsProfileOptions = remember {
+            val values = ArrayList<String>()
+            values.add(context.getString(R.string.none))
+            for (profile in controlsProfiles) values.add(profile.getName())
+            values
+        }
+        var controlsProfilePosition by remember {
+            mutableStateOf(resolveControlsProfilePosition(controlsProfiles, shortcut.getExtra("controlsProfile", "0")))
+        }
+
+        // DInput mapper type
+        var dinputMapperTypePosition by remember {
+            mutableStateOf(
+                shortcut.getExtra("dinputMapperType", GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT.toString())
+                    .toIntOrNull() ?: GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT.toInt()
+            )
+        }
+
+        // Force fullscreen
+        var forceFullscreen by remember { mutableStateOf(shortcut.getExtra("forceFullscreen", "0") == "1") }
+
+        // Win components
+        val winComponents = remember {
+            mutableStateListOf<WinComponentState>().apply {
+                val src = shortcut.getExtra("wincomponents", shortcut.container.winComponents)
+                for (entry in KeyValueSet(src)) {
+                    val componentName = entry[0]
+                    val label = StringUtils.getString(context, componentName) ?: componentName
+                    add(WinComponentState(componentName, label, entry[1].toIntOrNull() ?: 0))
+                }
+            }
+        }
+
+        // Env vars
+        val envVarsView = remember {
+            EnvVarsView(context).apply {
+                setEnvVars(EnvVars(shortcut.getExtra("envVars")))
+            }
+        }
+
+        var selectedSection by remember { mutableStateOf(0) }
+
+        fun getScreenSize(): String {
+            val value = screenSizeOptions[screenSizePosition]
+            if (screenSizePosition == 0) {
+                var result = Container.DEFAULT_SCREEN_SIZE
+                val strWidth = customWidth.trim()
+                val strHeight = customHeight.trim()
+                if (strWidth.matches(Regex("[0-9]+")) && strHeight.matches(Regex("[0-9]+"))) {
+                    val width = strWidth.toInt()
+                    val height = strHeight.toInt()
+                    if (width % 2 == 0 && height % 2 == 0) return width.toString() + "x" + height
+                }
+                return result
+            }
+            return StringUtils.parseIdentifier(value)
+        }
+
+        fun getWinComponents(): String {
+            val result = ArrayList<String>()
+            for (component in winComponents) {
+                result.add(component.name + "=" + component.value)
+            }
+            return result.joinToString(",")
+        }
+
+        fun onConfirm() {
+            val enteredName = name.trim()
+            val graphicsDriver = graphicsDriverPicker.graphicsDriver
+            val dxWrapper = dxWrapperPicker.getDXWrapper()
+            val dxWrapperConfig = dxWrapperPicker.getDXWrapperConfig()
+            val graphicsDriverConfig = graphicsDriverPicker.graphicsDriverConfig
+            val audioDriverConfig = audioDriverConfigAnchor.tag.toString()
+            val audioDriver = StringUtils.parseIdentifier(audioDriverOptions[audioDriverPosition])
+            val screenSize = getScreenSize()
+
+            shortcut.putExtra("execArgs", if (execArgs.isNotEmpty()) execArgs else null)
+            shortcut.putExtra("screenSize", if (screenSize != shortcut.container.screenSize) screenSize else null)
+            shortcut.putExtra("graphicsDriver", if (graphicsDriver != shortcut.container.graphicsDriver) graphicsDriver else null)
+            shortcut.putExtra("dxwrapper", if (dxWrapper != shortcut.container.dxWrapper) dxWrapper else null)
+            shortcut.putExtra("dxwrapperConfig", if (dxWrapperConfig != shortcut.container.dxWrapperConfig) dxWrapperConfig else null)
+            shortcut.putExtra("graphicsDriverConfig", if (graphicsDriverConfig != shortcut.container.graphicsDriverConfig) graphicsDriverConfig else null)
+            shortcut.putExtra("audioDriver", if (audioDriver != shortcut.container.audioDriver) audioDriver else null)
+            shortcut.putExtra("audioDriverConfig", if (audioDriverConfig != shortcut.container.audioDriverConfig) audioDriverConfig else null)
+            shortcut.putExtra("forceFullscreen", if (forceFullscreen) "1" else null)
+
+            val winComponentsStr = getWinComponents()
+            shortcut.putExtra("wincomponents", if (winComponentsStr != shortcut.container.winComponents) winComponentsStr else null)
+
+            val envVars = envVarsView.envVars
+            shortcut.putExtra("envVars", if (envVars.isNotEmpty()) envVars else null)
+
+            val box64Preset = box64Presets[box64PresetPosition].id
+            shortcut.putExtra("box64Preset", if (box64Preset != shortcut.container.box64Preset) box64Preset else null)
+
+            val controlsProfile = if (controlsProfilePosition > 0) controlsProfiles[controlsProfilePosition - 1].id else 0
+            shortcut.putExtra("controlsProfile", if (controlsProfile > 0) controlsProfile.toString() else null)
+
+            val dinputMapperType = dinputMapperTypePosition
+            shortcut.putExtra("dinputMapperType", if (dinputMapperType != GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT.toInt()) dinputMapperType.toString() else null)
+
+            shortcut.saveData()
+            if (shortcut.name != enteredName && enteredName.isNotEmpty()) renameShortcut(enteredName)
+
+            val requireRestart = graphicsDriver == GraphicsDrivers.VORTEK && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig)
+            if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
+
+            onClose()
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+            ) {
+                // Header
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = context.getString(R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Text(
+                        shortcut.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Button(onClick = { onConfirm() }) {
+                        Text(context.getString(R.string.ok))
+                    }
+                }
+
+                val compact = LocalConfiguration.current.screenWidthDp < 600
+                val sections = listOf(
+                    context.getString(R.string.general) to Icons.Outlined.Tune,
+                    context.getString(R.string.win_components) to Icons.Outlined.Extension,
+                    context.getString(R.string.environment_variables) to Icons.Outlined.Code,
+                    context.getString(R.string.advanced) to Icons.Outlined.Settings,
+                )
+
+                val sectionContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    Box(
+                        contentModifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Column {
+                            when (selectedSection) {
+                                0 -> {
+                                    FieldLabel(context.getString(R.string.name))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OutlinedTextField(
+                                            value = name,
+                                            onValueChange = { name = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                        )
+                                        Box {
+                                            var nameMenuExpanded by remember { mutableStateOf(false) }
+                                            var nameMenuOptions by remember { mutableStateOf<List<String>?>(null) }
+                                            IconButton(onClick = {
+                                                if (nameMenuOptions == null) nameMenuOptions = loadNameMenuOptions(context)
+                                                if (!nameMenuOptions.isNullOrEmpty()) nameMenuExpanded = true
+                                            }) {
+                                                Icon(painterResource(R.drawable.icon_menu), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            val options = nameMenuOptions
+                                            if (options != null) {
+                                                DropdownMenu(expanded = nameMenuExpanded, onDismissRequest = { nameMenuExpanded = false }) {
+                                                    options.forEach { option ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(option) },
+                                                            onClick = {
+                                                                name = option
+                                                                nameMenuExpanded = false
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    FieldLabel(context.getString(R.string.screen_size))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        DropdownSelector(
+                                            options = screenSizeOptions,
+                                            selectedIndex = screenSizePosition,
+                                            onSelected = { screenSizePosition = it },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (screenSizePosition == 0) {
+                                            OutlinedTextField(
+                                                value = customWidth,
+                                                onValueChange = { customWidth = it },
+                                                modifier = Modifier.width(78.dp),
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                placeholder = { Text(context.getString(R.string.width)) },
+                                            )
+                                            Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
+                                            OutlinedTextField(
+                                                value = customHeight,
+                                                onValueChange = { customHeight = it },
+                                                modifier = Modifier.width(78.dp),
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                placeholder = { Text(context.getString(R.string.height)) },
+                                            )
+                                        }
+                                    }
+
+                                    FieldLabel(context.getString(R.string.graphics_driver))
+                                    AndroidViewWrap(graphicsDriverContainer)
+
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
+                                        IconButton(onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) }) {
+                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    AndroidViewWrap(dxWrapperContainer)
+
+                                    FieldLabel(context.getString(R.string.audio_driver))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        DropdownSelector(
+                                            options = audioDriverOptions,
+                                            selectedIndex = audioDriverPosition,
+                                            onSelected = { audioDriverPosition = it },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(onClick = { AudioDriverConfigDialog(audioDriverConfigAnchor).show() }) {
+                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                1 -> WinComponentsTab(winComponents, winComponentOptions)
+                                2 -> EnvVarsTab(envVarsView)
+                                3 -> {
+                                    SectionTitle(context.getString(R.string.box64))
+                                    DropdownField(
+                                        label = context.getString(R.string.box64_preset),
+                                        options = box64Presets.map { it.name },
+                                        selectedIndex = box64PresetPosition,
+                                        onSelected = { box64PresetPosition = it },
+                                    )
+
+                                    SectionTitle(context.getString(R.string.input_controls))
+                                    DropdownField(
+                                        label = context.getString(R.string.profile),
+                                        options = controlsProfileOptions,
+                                        selectedIndex = controlsProfilePosition,
+                                        onSelected = { controlsProfilePosition = it },
+                                    )
+                                    DropdownField(
+                                        label = context.getString(R.string.directinput_mapper_type),
+                                        options = dinputMapperTypeOptions,
+                                        selectedIndex = dinputMapperTypePosition,
+                                        onSelected = { dinputMapperTypePosition = it },
+                                    )
+
+                                    SectionTitle(context.getString(R.string.system))
+                                    FieldLabel(context.getString(R.string.exec_arguments))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OutlinedTextField(
+                                            value = execArgs,
+                                            onValueChange = { execArgs = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                        )
+                                        Box {
+                                            var extraArgsMenuExpanded by remember { mutableStateOf(false) }
+                                            IconButton(onClick = { extraArgsMenuExpanded = true }) {
+                                                Icon(painterResource(R.drawable.icon_menu), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            DropdownMenu(expanded = extraArgsMenuExpanded, onDismissRequest = { extraArgsMenuExpanded = false }) {
+                                                extraArgsMenuOptions.forEach { value ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(value) },
+                                                        onClick = {
+                                                            if (!execArgs.contains(value)) {
+                                                                execArgs = if (execArgs.isNotEmpty()) "$execArgs $value" else value
+                                                            }
+                                                            extraArgsMenuExpanded = false
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { forceFullscreen = !forceFullscreen },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = forceFullscreen, onCheckedChange = { forceFullscreen = it })
+                                        Text(context.getString(R.string.force_fullscreen), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(24.dp))
+                        }
+                    }
+                }
+
+                if (compact) {
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        HorizontalSectionMenu(
+                            labels = sections.map { it.first },
+                            selectedIndex = selectedSection,
+                            onSelected = { selectedSection = it },
+                        )
+                        sectionContent(Modifier.weight(1f).fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        Sidebar(
+                            sections = sections,
+                            selectedIndex = selectedSection,
+                            onSelected = { selectedSection = it },
+                            modifier = Modifier.width(220.dp).fillMaxHeight(),
+                        )
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                        sectionContent(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renameShortcut(newName: String) {
+        val cleanedName = StringUtils.clearReservedChars(newName)
+        val parent = shortcut.file.parentFile ?: return
+        var newFile = File(parent, cleanedName + ".desktop")
+        if (!newFile.isFile) shortcut.file.renameTo(newFile)
+
+        val linkFile = File(parent, shortcut.name + ".lnk")
+        if (linkFile.isFile) {
+            newFile = File(parent, cleanedName + ".lnk")
+            if (!newFile.isFile) linkFile.renameTo(newFile)
+        }
+        fragment.refreshContent()
+    }
+
+    private fun resolveScreenSizePosition(options: List<String>, value: String): Int {
+        for (i in options.indices) {
+            if (StringUtils.parseIdentifier(options[i]) == value) return i
+        }
+        return 0
+    }
+
+    private fun resolveScreenSizeCustom(options: List<String>, value: String): Pair<String, String> {
+        for (i in options.indices) {
+            if (StringUtils.parseIdentifier(options[i]) == value) return "" to ""
+        }
+        val parts = value.split("x")
+        return (parts.getOrElse(0) { "" }) to (parts.getOrElse(1) { "" })
+    }
+
+    private fun resolveControlsProfilePosition(profiles: List<ControlsProfile>, selectedValue: String): Int {
+        val selectedId = selectedValue.toIntOrNull() ?: 0
+        for (i in profiles.indices) {
+            if (profiles[i].id == selectedId) return i + 1
+        }
+        return 0
+    }
+
+    private fun loadNameMenuOptions(context: Context): List<String> {
+        val options = ArrayList<String>()
+        val linkInfo = MSLink.extractLinkInfo(shortcut.linkFile)
+        if (linkInfo != null) {
+            val peFile = File(WineUtils.dosToUnixPath(linkInfo.targetPath, shortcut.container))
+            val fileVersionInfo = PEParser.getFileVersionInfo(peFile)
+            if (fileVersionInfo != null && fileVersionInfo.FileDescription.isNotEmpty() && fileVersionInfo.OriginalFilename.isNotEmpty()) {
+                options.add(fileVersionInfo.FileDescription)
+                options.add(FileUtils.getBasename(fileVersionInfo.OriginalFilename))
+            }
+        }
+        return options
+    }
+}
