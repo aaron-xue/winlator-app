@@ -235,7 +235,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         containerLaunchDialog.show(
             getString(R.string.starting_up),
             shortcut != null ? shortcut.name : getString(R.string.preloader_default_name),
-            container != null ? container.getName() : ""
+            container != null ? container.getName() : "",
+            container,
+            shortcut
         );
 
         inputControlsManager = new InputControlsManager(this);

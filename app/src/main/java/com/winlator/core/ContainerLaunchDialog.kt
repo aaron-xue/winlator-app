@@ -2,6 +2,9 @@ package com.winlator.core
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Window
@@ -43,16 +46,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.ComposeView
@@ -63,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -73,11 +82,17 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.R
+import com.winlator.container.Container
+import com.winlator.container.Shortcut
 import com.winlator.ui.theme.WinlatorTheme
+import java.io.File
 import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // 打开容器时的全屏启动画面，风格对齐 WinNative 的 PreloaderDialog。
 class ContainerLaunchDialog(private val activity: Activity) {
@@ -85,7 +100,7 @@ class ContainerLaunchDialog(private val activity: Activity) {
     private val state = ContainerLaunchDialogState()
     private val uiHandler = Handler(Looper.getMainLooper())
 
-    private fun create() {
+    private fun create(container: Container?, shortcut: Shortcut?) {
         if (dialog != null || activity.isFinishing || activity.isDestroyed) return
 
         dialog = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen).apply {
@@ -113,13 +128,13 @@ class ContainerLaunchDialog(private val activity: Activity) {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setupContainerLaunchComposeView(composeView, state, activity)
+            setupContainerLaunchComposeView(composeView, state, activity, container, shortcut)
             setContentView(composeView)
         }
     }
 
-    fun show(text: String, title: String, subtitle: String) {
-        if (dialog == null) create()
+    fun show(text: String, title: String, subtitle: String, container: Container?, shortcut: Shortcut?) {
+        if (dialog == null) create(container, shortcut)
         if (dialog == null) return
         state.setTitle(title)
         state.setSubtitle(subtitle)
@@ -165,15 +180,6 @@ private class ContainerLaunchDialogState {
     }
 }
 
-private data class Particle(
-    val x: Float,
-    val y: Float,
-    val speed: Float,
-    val size: Float,
-    val alpha: Float,
-    val phaseOffset: Float,
-)
-
 private val BgTop = Color(0xFF07090F)
 private val BgBottom = Color(0xFF0C1018)
 private val TextPrimary = Color(0xFFF5F8FF)
@@ -182,28 +188,21 @@ private val TextDim = Color(0xFF65748B)
 private val TrackColor = Color(0xFF202A3A)
 private val AccentColor = Color(0xFF1A9FFF)
 
+private const val MAX_LAUNCH_ICONS = 12
+private const val WALL_FALLBACK_COUNT = 10
+private const val WALL_DRIFT_MS = 90000
+
 private val InterFont = FontFamily(Font(R.font.inter_medium))
 
 @Composable
-private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
+private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState, activity: Activity, container: Container?, shortcut: Shortcut?) {
     val text by state.text
     val title by state.title
     val subtitle by state.subtitle
 
-    val particles =
-        remember {
-            List(8) { i ->
-                val hash = ((i * 7919 + 104729) % 10000) / 10000f
-                Particle(
-                    x = ((i * 3571 + 7321) % 10000) / 10000f,
-                    y = ((i * 5323 + 1931) % 10000) / 10000f,
-                    speed = (1 + (i % 2)).toFloat(),
-                    size = 1.1f + hash * 1.6f,
-                    alpha = 0.08f + hash * 0.1f,
-                    phaseOffset = hash * 6.2832f,
-                )
-            }
-        }
+    val icons by produceState(emptyList<ImageBitmap>(), container, shortcut) {
+        value = withContext(Dispatchers.IO) { loadLaunchIcons(activity, container, shortcut) }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "launchMotion")
     val glowPulse =
@@ -213,12 +212,12 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
             animationSpec = infiniteRepeatable(tween(5200, easing = EaseInOut), RepeatMode.Reverse),
             label = "glowPulse",
         )
-    val particlePhase =
+    val glowPhase =
         infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
-            label = "particlePhase",
+            label = "glowPhase",
         )
 
     var entered by remember { mutableStateOf(false) }
@@ -245,7 +244,7 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
                     val pulse = glowPulse.value
                     val glowCenter =
                         Offset(
-                            x = w * (0.5f + 0.025f * sin(particlePhase.value * 2f * PI).toFloat()),
+                            x = w * (0.5f + 0.025f * sin(glowPhase.value * 2f * PI).toFloat()),
                             y = h * 0.42f,
                         )
 
@@ -264,27 +263,39 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
                         radius = w * 0.58f,
                         center = glowCenter,
                     )
-
-                    particles.forEach { particle ->
-                        val raw = (particle.y - particlePhase.value * particle.speed) % 1f
-                        val t = if (raw < 0f) raw + 1f else raw
-                        val drift =
-                            sin((particlePhase.value * 2f * PI).toFloat() + particle.phaseOffset) * w * 0.018f
-                        val fade =
-                            when {
-                                t < 0.12f -> t / 0.12f
-                                t > 0.9f -> (1f - t) / 0.1f
-                                else -> 1f
-                            }
-                        drawCircle(
-                            color = AccentColor.copy(alpha = particle.alpha * fade),
-                            radius = particle.size.dp.toPx(),
-                            center = Offset(w * particle.x + drift, h * t),
-                        )
-                    }
                 },
         contentAlignment = Alignment.Center,
     ) {
+        TiltedIconWall(
+            icons = icons,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .alpha(0.32f),
+        )
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to BgTop.copy(alpha = 0.7f)))
+                    .drawBehind {
+                        drawRect(
+                            brush =
+                                Brush.radialGradient(
+                                    colors =
+                                        listOf(
+                                            BgTop.copy(alpha = 0.45f),
+                                            BgTop.copy(alpha = 0.16f),
+                                            Color.Transparent,
+                                        ),
+                                    center = Offset(size.width / 2f, size.height * 0.46f),
+                                    radius = maxOf(size.width, size.height) * 0.6f,
+                                )
+                        )
+                    },
+        )
+
         Column(
             modifier =
                 Modifier
@@ -338,7 +349,7 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
 
             Spacer(modifier = Modifier.height(34.dp))
 
-            NeonCometRing(accentColor = AccentColor, alpha = contentAlpha)
+            SegmentedProgressBar(alpha = contentAlpha)
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -373,90 +384,185 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState) {
 }
 
 @Composable
-private fun NeonCometRing(accentColor: Color, alpha: Float) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ringMotion")
-    val rotation =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
-            label = "ringRotation",
+private fun SegmentedProgressBar(alpha: Float) {
+    val sweep =
+        rememberInfiniteTransition(label = "segmentSweep").animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart),
+            label = "sweep",
         )
 
-    Box(
-        modifier = Modifier.size(48.dp),
-        contentAlignment = Alignment.Center,
+    val segmentCount = 5
+    val gap = 6.dp
+    val segmentWidth = 40.dp
+    Canvas(
+        modifier =
+            Modifier.size(
+                width = segmentWidth * segmentCount + gap * (segmentCount - 1),
+                height = 3.dp,
+            ),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 4.dp.toPx()
-            val inset = strokeWidth / 2f + 2.dp.toPx()
-            val arcSize =
-                Size(
-                    width = size.width - inset * 2f,
-                    height = size.height - inset * 2f,
-                )
-            val topLeft = Offset(inset, inset)
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = arcSize.width / 2f
-            val sweep = 280f
-            val startAngle = rotation.value
-            val endAngle = startAngle + sweep
-            val endRadians = Math.toRadians(endAngle.toDouble())
-            val leadDot =
-                Offset(
-                    x = center.x + radius * cos(endRadians).toFloat(),
-                    y = center.y + radius * sin(endRadians).toFloat(),
-                )
+        val gapPx = gap.toPx()
+        val segW = (size.width - gapPx * (segmentCount - 1)) / segmentCount
+        val corner = CornerRadius(size.height / 2f)
+        val barW = size.width * 0.34f
+        val barLeft = size.width * sweep.value - barW / 2f
+        val barRight = barLeft + barW
 
-            drawArc(
-                color = TrackColor.copy(alpha = 0.7f * alpha),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        for (i in 0 until segmentCount) {
+            val segLeft = i * (segW + gapPx)
+            val segRight = segLeft + segW
+            drawRoundRect(
+                color = TrackColor.copy(alpha = 0.85f * alpha),
+                topLeft = Offset(segLeft, 0f),
+                size = Size(segW, size.height),
+                cornerRadius = corner,
             )
 
-            val head = sweep / 360f
-            val cometStops =
-                arrayOf(
-                    0f to Color.Transparent,
-                    head * 0.55f to accentColor.copy(alpha = 0.35f * alpha),
-                    head * 0.85f to accentColor.copy(alpha = 0.85f * alpha),
-                    head to accentColor.copy(alpha = 0.95f * alpha),
-                    1f to Color.Transparent,
-                )
-            rotate(degrees = startAngle, pivot = center) {
-                drawArc(
-                    brush = Brush.sweepGradient(colorStops = cometStops, center = center),
-                    startAngle = 0f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            val interLeft = maxOf(segLeft, barLeft)
+            val interRight = minOf(segRight, barRight)
+            if (interRight > interLeft) {
+                val center = (barLeft + barRight) / 2f
+                val mid = (interLeft + interRight) / 2f
+                val falloff = 1f - (abs(mid - center) / (barW / 2f))
+                drawRoundRect(
+                    color = AccentColor.copy(alpha = falloff.coerceIn(0f, 1f) * alpha),
+                    topLeft = Offset(interLeft, 0f),
+                    size = Size(interRight - interLeft, size.height),
+                    cornerRadius = corner,
                 )
             }
-
-            drawCircle(
-                color = accentColor.copy(alpha = 0.2f * alpha),
-                radius = 3.5.dp.toPx(),
-                center = leadDot,
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.9f * alpha),
-                radius = 1.5.dp.toPx(),
-                center = leadDot,
-            )
         }
     }
+}
+
+@Composable
+private fun TiltedIconWall(icons: List<ImageBitmap>, modifier: Modifier = Modifier) {
+    val drift =
+        rememberInfiniteTransition(label = "wallDrift").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(WALL_DRIFT_MS, easing = LinearEasing), RepeatMode.Restart),
+            label = "drift",
+        )
+
+    val count = if (icons.isEmpty()) WALL_FALLBACK_COUNT else icons.size
+    Canvas(modifier = modifier) {
+        val capW = 92.dp.toPx()
+        val capH = 138.dp.toPx()
+        val gap = 12.dp.toPx()
+        val radius = 10.dp.toPx()
+        val run = capH + gap
+        val cover = sqrt(size.width * size.width + size.height * size.height) / 2f + run
+        val stepX = capW + gap
+        val columns = (cover * 2f / stepX).toInt() + 1
+        val rows = (cover * 2f / run).toInt() + 1
+
+        rotate(degrees = -13f, pivot = center) {
+            val halfW = columns / 2f * stepX
+            val halfH = rows / 2f * run
+            for (col in 0 until columns) {
+                val shift = if (col % 2 == 0) -drift.value * run else drift.value * run - run
+                val x = center.x - halfW + col * stepX
+                for (row in 0 until rows) {
+                    val y = center.y - halfH + row * run + shift
+                    val idx = (col * 5 + row * 3) % count
+                    drawWallCard(icons.getOrNull(idx), Offset(x, y), Size(capW, capH), radius)
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawWallCard(icon: ImageBitmap?, topLeft: Offset, size: Size, radius: Float) {
+    drawRoundRect(
+        brush =
+            Brush.linearGradient(
+                colors = listOf(Color(0x1EFFFFFF), Color(0x08FFFFFF)),
+                start = topLeft,
+                end = Offset(topLeft.x + size.width, topLeft.y + size.height),
+            ),
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = CornerRadius(radius),
+    )
+    drawRoundRect(
+        color = Color(0x12FFFFFF),
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = CornerRadius(radius),
+        style = Stroke(1.dp.toPx()),
+    )
+    if (icon != null) {
+        val side = minOf(size.width, size.height) * 0.54f
+        val scale = side / maxOf(icon.width, icon.height)
+        val dw = (icon.width * scale).roundToInt()
+        val dh = (icon.height * scale).roundToInt()
+        drawImage(
+            image = icon,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(icon.width, icon.height),
+            dstOffset =
+                IntOffset(
+                    (topLeft.x + (size.width - dw) / 2f).roundToInt(),
+                    (topLeft.y + (size.height - dh) / 2f).roundToInt(),
+                ),
+            dstSize = IntSize(dw, dh),
+            alpha = 0.9f,
+        )
+    }
+}
+
+private fun loadLaunchIcons(context: Context, container: Container?, shortcut: Shortcut?): List<ImageBitmap> {
+    val bitmaps = ArrayList<Bitmap>()
+    val seen = HashSet<String>()
+    if (shortcut != null) {
+        shortcut.icon?.let {
+            bitmaps.add(it)
+            seen.add(shortcut.file.name)
+        }
+    }
+    if (shortcut != null && container != null) {
+        runCatching {
+            val desktopDir = File(container.getUserDir(), "Desktop")
+            for (file in desktopDir.listFiles().orEmpty()) {
+                if (bitmaps.size >= MAX_LAUNCH_ICONS) break
+                if (!file.name.endsWith(".desktop") || !seen.add(file.name)) continue
+                val icon = Shortcut(container, file).icon ?: continue
+                bitmaps.add(icon)
+            }
+        }
+    }
+    if (bitmaps.isEmpty()) {
+        loadAppIconBitmap(context)?.let { bitmaps.add(it) }
+    }
+    return bitmaps.map { it.asImageBitmap() }
+}
+
+private fun loadAppIconBitmap(context: Context): Bitmap? {
+    return runCatching {
+        val drawable = context.packageManager.getApplicationIcon(context.packageName)
+        if (drawable is BitmapDrawable) {
+            drawable.bitmap
+        } else {
+            val width = drawable.intrinsicWidth.let { if (it > 0) it else 192 }
+            val height = drawable.intrinsicHeight.let { if (it > 0) it else 192 }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            drawable.setBounds(0, 0, width, height)
+            drawable.draw(canvas)
+            bitmap
+        }
+    }.getOrNull()
 }
 
 private fun setupContainerLaunchComposeView(
     composeView: ComposeView,
     state: ContainerLaunchDialogState,
     activity: Activity,
+    container: Container?,
+    shortcut: Shortcut?,
 ) {
     if (activity is LifecycleOwner) {
         composeView.setViewTreeLifecycleOwner(activity)
@@ -466,7 +572,7 @@ private fun setupContainerLaunchComposeView(
     }
     composeView.setContent {
         WinlatorTheme(darkTheme = true) {
-            ContainerLaunchDialogContent(state)
+            ContainerLaunchDialogContent(state, activity, container, shortcut)
         }
     }
 }
