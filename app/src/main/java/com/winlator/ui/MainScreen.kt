@@ -68,25 +68,60 @@ fun MainScreen(
             NavigationPanel(selectedItemId, onNavigate, onBack)
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            AndroidView(
-                factory = { context ->
-                    Toolbar(context).apply {
-                        id = R.id.Toolbar
-                        title = context.getString(R.string.app_name)
-                        setBackgroundColor(toolbarBackground.toArgb())
-                        setTitleTextColor(toolbarContentColor.toArgb())
-                        val contentInset = (16f * context.resources.displayMetrics.density).toInt()
-                        setContentInsetsAbsolute(contentInset, contentInset)
-                        onToolbarReady(this)
+            if (showSettings) {
+                Box(Modifier.fillMaxWidth()) {
+                    MainToolbar(showSettings = true, background = toolbarBackground, contentColor = toolbarContentColor, onToolbarReady = onToolbarReady)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
+                    fragmentContainer()
+                }
+            }
+            else {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        fragmentContainer()
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
-                fragmentContainer()
+                    Box(Modifier.fillMaxWidth()) {
+                        MainToolbar(showSettings = false, background = toolbarBackground, contentColor = toolbarContentColor, onToolbarReady = onToolbarReady)
+                        TopIcon(
+                            painter = R.drawable.icon_settings,
+                            description = stringResource(R.string.settings),
+                            onClick = { onNavigate(R.id.menu_item_settings) },
+                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun MainToolbar(
+    showSettings: Boolean,
+    background: Color,
+    contentColor: Color,
+    onToolbarReady: (Toolbar) -> Unit,
+) {
+    AndroidView(
+        factory = { context ->
+            Toolbar(context).apply {
+                id = R.id.Toolbar
+                if (showSettings) {
+                    title = context.getString(R.string.app_name)
+                    setBackgroundColor(background.toArgb())
+                    setTitleTextColor(contentColor.toArgb())
+                }
+                val contentInset = (16f * context.resources.displayMetrics.density).toInt()
+                setContentInsetsAbsolute(contentInset, contentInset)
+                onToolbarReady(this)
+                if (!showSettings) {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private fun Color.toArgb(): Int = android.graphics.Color.argb(
@@ -95,6 +130,29 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb(
     (green * 255).toInt(),
     (blue * 255).toInt(),
 )
+
+@Composable
+private fun TopIcon(
+    painter: Int,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(painter),
+            contentDescription = description,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
 
 @Composable
 private fun NavigationPanel(

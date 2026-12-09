@@ -58,10 +58,13 @@ class MainActivity : BaseActivity() {
                 MainScreen(
                     selectedItemId = R.id.menu_item_shortcuts,
                     showSettings = false,
-                    onNavigate = { _ -> },
+                    onNavigate = { itemId ->
+                        if (itemId == R.id.menu_item_settings) {
+                            startActivity(Intent(this, SettingsActivity::class.java))
+                        }
+                    },
                     onToolbarReady = { toolbar ->
                         setSupportActionBar(toolbar)
-                        updateHomeIndicator()
                     },
                     onReady = ::onContentReady,
                     fragmentContainer = {
@@ -101,14 +104,6 @@ class MainActivity : BaseActivity() {
         if (!forwardToSettings && !requestAppPermissions()) RootFSInstaller.installIfNeeded(this)
     }
 
-    private fun updateHomeIndicator() {
-        val actionBar = supportActionBar ?: return
-        actionBar.setDisplayHomeAsUpEnabled(true)
-        val indicator = ContextCompat.getDrawable(this, R.drawable.icon_settings)?.mutate()
-        indicator?.setTint(android.graphics.Color.rgb(0x1A, 0x9F, 0xFF))
-        actionBar.setHomeAsUpIndicator(indicator)
-    }
-
     override fun onResume() {
         super.onResume()
         val savedTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt())
@@ -146,7 +141,8 @@ class MainActivity : BaseActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == android.R.id.home) {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            val fragment = currentFragment
+            if (fragment is ShortcutsFragment && fragment.onOptionsMenuClicked()) return true
             return true
         }
         return super.onOptionsItemSelected(item)

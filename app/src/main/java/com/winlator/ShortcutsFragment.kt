@@ -4,18 +4,18 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,45 +23,59 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.VideogameAsset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -76,26 +90,22 @@ import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
-import com.winlator.core.UnitUtils
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.theme.WinlatorTheme
 import java.io.File
 import java.util.Stack
 import java.util.concurrent.Executors
-import kotlin.math.max
 
 class ShortcutsFragment : Fragment() {
-    enum class ViewStyle { LIST, GRID }
-
     private lateinit var preloaderDialog: PreloaderDialog
     private lateinit var preferences: SharedPreferences
     private lateinit var manager: ContainerManager
     private var clipboard: Clipboard? = null
-    private var currentViewStyle by mutableStateOf(ViewStyle.GRID)
     private val folderStack = Stack<Shortcut>()
 
     private var itemsList by mutableStateOf<List<Shortcut>>(emptyList())
+    private var selectedIndex by mutableStateOf(0)
     private var showPasteButton by mutableStateOf(false)
     private var showAddShortcutDialog by mutableStateOf(false)
 
@@ -107,11 +117,9 @@ class ShortcutsFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
         preloaderDialog = PreloaderDialog(requireActivity())
         preferences = PreferenceManager.getDefaultSharedPreferences(requireActivity())
         manager = ContainerManager(requireActivity())
-        currentViewStyle = ViewStyle.valueOf(preferences.getString("shortcuts_view_style", "GRID")!!)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -129,13 +137,7 @@ class ShortcutsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        (requireActivity() as AppCompatActivity).supportActionBar?.title = getString(R.string.shortcuts)
         refreshContent()
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.shortcuts_menu, menu)
-        refreshViewStyleMenuItem(menu.findItem(R.id.menu_item_view_style))
     }
 
     fun refreshContent() {
@@ -149,38 +151,57 @@ class ShortcutsFragment : Fragment() {
 
     @Composable
     private fun FileManagerContent() {
+        val selected = itemsList.getOrNull(selectedIndex)
+        LaunchedEffect(itemsList.size) {
+            selectedIndex = selectedIndex.coerceIn(0, (itemsList.size - 1).coerceAtLeast(0))
+        }
+
         Box(Modifier.fillMaxSize()) {
-            if (itemsList.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.no_items_to_display),
-                    fontSize = 24.sp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-            else if (currentViewStyle == ViewStyle.LIST) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(itemsList) { item -> ItemView(item, ViewStyle.LIST) }
+            ShortcutBackground(selected)
+
+            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                if (itemsList.isEmpty()) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val wide = maxWidth > maxHeight * 1.25f
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (wide) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ShortcutShelf()
+                                    Spacer(Modifier.width(36.dp))
+                                    ShortcutEmptyCopy(Alignment.Start, TextAlign.Start)
+                                }
+                            }
+                            else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    ShortcutShelf()
+                                    Spacer(Modifier.height(26.dp))
+                                    ShortcutEmptyCopy(Alignment.CenterHorizontally, TextAlign.Center)
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(gridSpanCount()),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(itemsList) { item -> ItemView(item, ViewStyle.GRID) }
+                else {
+                    Spacer(Modifier.height(66.dp))
+                    ShortcutRow(itemsList, selectedIndex) { selectedIndex = it }
+                    Spacer(Modifier.weight(1f))
+                    selected?.let { item ->
+                        ShortcutDetails(
+                            item = item,
+                            onRun = { runFromShortcut(item) },
+                            menuItems = { ShortcutMenuItems(item) },
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
                 }
             }
 
             Column(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -214,8 +235,297 @@ class ShortcutsFragment : Fragment() {
         }
     }
 
-    private fun gridSpanCount(): Int {
-        return max(2, (AppUtils.getScreenWidth() / UnitUtils.dpToPx(200f)).toInt())
+    @Composable
+    private fun ShortcutBackground(item: Shortcut?) {
+        if (item == null) return
+        val bitmap = item.icon?.asImageBitmap()
+        Box(Modifier.fillMaxSize()) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(1.15f)
+                        .blur(32.dp, BlurredEdgeTreatment.Unbounded),
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.6f,
+                )
+            }
+            else {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(coverColors(item.name).map { it.copy(alpha = 0.45f) })
+                    )
+                )
+                Text(
+                    text = item.name.take(1).ifEmpty { "?" },
+                    fontSize = 180.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.10f),
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEE0E0E0F), 0.65f to Color(0x220E0E0F))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to MaterialTheme.colorScheme.background)))
+        }
+    }
+
+    @Composable
+    private fun ShortcutRow(
+        items: List<Shortcut>,
+        selectedIndex: Int,
+        onSelect: (Int) -> Unit,
+    ) {
+        val state = rememberLazyListState()
+        LaunchedEffect(selectedIndex) {
+            if (items.isNotEmpty()) state.animateScrollToItem((selectedIndex - 2).coerceIn(0, items.size - 1))
+        }
+        LazyRow(
+            state = state,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
+            contentPadding = PaddingValues(end = 80.dp),
+            modifier = Modifier.fillMaxWidth().height(132.dp),
+        ) {
+            itemsIndexed(items) { index, item ->
+                val size by animateDpAsState(if (index == selectedIndex) 128.dp else 88.dp, label = "tileSize")
+                ShortcutTile(item, index == selectedIndex, Modifier.size(size)) { onSelect(index) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ShortcutTile(
+        item: Shortcut,
+        selected: Boolean,
+        modifier: Modifier,
+        onClick: () -> Unit,
+    ) {
+        val shape = RoundedCornerShape(14.dp)
+        val bitmap = item.icon?.asImageBitmap()
+        val isFolder = item.file.isDirectory
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(Brush.linearGradient(coverColors(item.name)))
+                .border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) Color.White else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                    shape,
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = item.name,
+                    modifier = Modifier.padding(2.dp).fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            else {
+                Text(
+                    text = item.name.take(1).ifEmpty { "?" },
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+            if (isFolder) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.container_folder),
+                        contentDescription = stringResource(R.string.container),
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(5.dp).size(12.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ShortcutDetails(
+        item: Shortcut,
+        onRun: () -> Unit,
+        menuItems: @Composable () -> Unit,
+    ) {
+        var menuExpanded by remember { mutableStateOf(false) }
+        val isFolder = item.file.isDirectory
+        Column(Modifier.widthIn(max = 640.dp)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.displaySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = item.container.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable(onClick = onRun)
+                        .padding(horizontal = 30.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(if (isFolder) R.drawable.icon_open else R.drawable.icon_run),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (isFolder) R.string.open_directory else R.string.run),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.15f))
+                        .clickable { menuExpanded = true }
+                        .padding(11.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.icon_settings),
+                        contentDescription = stringResource(R.string.settings),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        menuItems()
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ShortcutEmptyCopy(align: Alignment.Horizontal, textAlign: TextAlign) {
+        Column(horizontalAlignment = align) {
+            Text(
+                text = stringResource(R.string.no_items_to_display),
+                style = MaterialTheme.typography.displaySmall,
+                textAlign = textAlign,
+            )
+        }
+    }
+
+    @Composable
+    private fun ShortcutShelf() {
+        val side = 62.dp
+        val slot = 94.dp
+        val gap = 12.dp
+        val rowWidth = side * 2 + slot + gap * 2
+        val boardGap = 10.dp
+        val boardHeight = 6.dp
+        val halo = 168.dp
+
+        Box(Modifier.size(rowWidth, slot + boardGap + boardHeight)) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = slot / 2 - halo / 2)
+                    .size(halo)
+                    .background(Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), Color.Transparent)))
+            )
+            Row(
+                Modifier.align(Alignment.TopStart),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                ShortcutShelfCard(side, -11f, 0.55f)
+                ShortcutShelfSlot(slot)
+                ShortcutShelfCard(side, 11f, 0.55f)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(boardHeight)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.18f),
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
+                            )
+                        )
+                    )
+            )
+        }
+    }
+
+    @Composable
+    private fun ShortcutShelfSlot(size: Dp) {
+        val radius = size * 0.15f
+        val shape = RoundedCornerShape(radius)
+        val dashColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        Box(
+            Modifier
+                .size(size)
+                .background(Brush.linearGradient(listOf(Color(0xFF232327), Color(0xFF141418))), shape)
+                .drawBehind {
+                    drawRoundRect(
+                        color = dashColor,
+                        topLeft = Offset.Zero,
+                        size = this.size,
+                        cornerRadius = CornerRadius(radius.toPx()),
+                        style = Stroke(
+                            width = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 8f)),
+                        ),
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.VideogameAsset,
+                contentDescription = null,
+                modifier = Modifier.size(size * 0.36f),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.32f),
+            )
+        }
+    }
+
+    @Composable
+    private fun ShortcutShelfCard(size: Dp, tilt: Float, alpha: Float) {
+        val shape = RoundedCornerShape(size * 0.15f)
+        Box(
+            Modifier
+                .size(size)
+                .rotate(tilt)
+                .background(Brush.linearGradient(listOf(Color(0xFF26262A), Color(0xFF16161A))), shape, alpha)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f), shape),
+        )
+    }
+
+    private fun coverColors(name: String): List<Color> {
+        val palette = listOf(
+            Color(0xFF1A9FFF),
+            Color(0xFF7C4DFF),
+            Color(0xFF00BCD4),
+            Color(0xFF26A69A),
+            Color(0xFFFF7043),
+            Color(0xFFE91E63),
+        )
+        val base = palette[Math.floorMod(name.hashCode(), palette.size)]
+        return listOf(base, base.copy(alpha = 0.55f))
     }
 
     fun onBackPressed(): Boolean {
@@ -226,11 +536,10 @@ class ShortcutsFragment : Fragment() {
     fun onOptionsMenuClicked(): Boolean {
         if (folderStack.isNotEmpty()) {
             folderStack.pop()
+            selectedIndex = 0
             refreshContent()
             if (folderStack.isEmpty()) {
-                val actionBar = (requireActivity() as AppCompatActivity).supportActionBar
-                actionBar?.setHomeAsUpIndicator(R.drawable.icon_settings)
-                actionBar?.title = getString(R.string.shortcuts)
+                (requireActivity() as AppCompatActivity).supportActionBar?.setDisplayHomeAsUpEnabled(false)
             }
             return true
         }
@@ -238,16 +547,6 @@ class ShortcutsFragment : Fragment() {
     }
 
     fun onOrientationChanged() {
-        refreshContent()
-    }
-
-    private fun refreshViewStyleMenuItem(menuItem: MenuItem) {
-        if (currentViewStyle == ViewStyle.LIST) menuItem.setIcon(R.drawable.icon_action_bar_grid)
-        else menuItem.setIcon(R.drawable.icon_action_bar_list)
-    }
-
-    private fun setViewStyle(viewStyle: ViewStyle) {
-        currentViewStyle = viewStyle
         refreshContent()
     }
 
@@ -484,175 +783,36 @@ class ShortcutsFragment : Fragment() {
     }
 
     @Composable
-    private fun ItemView(item: Shortcut, viewStyle: ViewStyle) {
-        val icon: Painter = if (item.icon != null) {
-            BitmapPainter(item.icon.asImageBitmap())
-        }
-        else painterResource(if (item.file.isDirectory) R.drawable.container_folder else R.drawable.container_file_link)
-
-        FileManagerItem(
-            viewStyle = viewStyle,
-            icon = icon,
-            iconTint = if (item.icon != null) Color.Unspecified else LocalContentColor.current,
-            title = item.name,
-            subtitle = item.container.name,
-            runIconRes = if (item.file.isDirectory) R.drawable.icon_open else R.drawable.icon_run,
-            onRun = { runFromShortcut(item) },
-            menuItems = {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.settings)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_settings), null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = {
-                        clearClipboard()
-                        ShortcutSettingsDialog(this@ShortcutsFragment, item).show()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.copy)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_copy), null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = { instantiateClipboard(item, false) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.cut)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_cut), null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = { instantiateClipboard(item, true) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = {
-                        clearClipboard()
-                        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_file) {
-                            item.remove()
-                            refreshContent()
-                        }
-                    },
-                )
+    private fun ShortcutMenuItems(item: Shortcut) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.settings)) },
+            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_settings), null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = {
+                clearClipboard()
+                ShortcutSettingsDialog(this@ShortcutsFragment, item).show()
             },
         )
-    }
-
-    @Composable
-    private fun FileManagerItem(
-        viewStyle: ViewStyle,
-        icon: Painter,
-        iconTint: Color,
-        title: String,
-        subtitle: String?,
-        runIconRes: Int,
-        onRun: () -> Unit,
-        menuItems: @Composable () -> Unit,
-    ) {
-        var menuExpanded by remember { mutableStateOf(false) }
-        if (viewStyle == ViewStyle.LIST) {
-            WinlatorCard(
-                modifier = Modifier.clickable(onClick = onRun),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (subtitle != null) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(runIconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp, 36.dp).clickable(onClick = onRun),
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Box {
-                        Icon(
-                            painter = painterResource(R.drawable.icon_list_item_menu),
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp, 36.dp).clickable { menuExpanded = true },
-                        )
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            menuItems()
-                        }
-                    }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.copy)) },
+            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_copy), null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = { instantiateClipboard(item, false) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.cut)) },
+            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_cut), null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = { instantiateClipboard(item, true) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.remove)) },
+            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = {
+                clearClipboard()
+                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_file) {
+                    item.remove()
+                    refreshContent()
                 }
-            }
-        }
-        else {
-            WinlatorCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(178.dp)
-                    .clickable(onClick = onRun),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(54.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle != null) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(runIconRes),
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp, 36.dp).clickable(onClick = onRun),
-                        )
-                        Box {
-                            Icon(
-                                painter = painterResource(R.drawable.icon_list_item_menu),
-                                contentDescription = null,
-                                modifier = Modifier.size(40.dp, 36.dp).clickable { menuExpanded = true },
-                            )
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                menuItems()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    override fun onOptionsItemSelected(menuItem: MenuItem): Boolean {
-        when (menuItem.itemId) {
-            R.id.menu_item_view_style -> {
-                setViewStyle(if (currentViewStyle == ViewStyle.GRID) ViewStyle.LIST else ViewStyle.GRID)
-                preferences.edit().putString("shortcuts_view_style", currentViewStyle.name).apply()
-                refreshViewStyleMenuItem(menuItem)
-                return true
-            }
-            else -> return super.onOptionsItemSelected(menuItem)
-        }
+            },
+        )
     }
 
     private fun runFromShortcut(shortcut: Shortcut) {
@@ -660,10 +820,11 @@ class ShortcutsFragment : Fragment() {
 
         if (shortcut.file.isDirectory) {
             folderStack.push(shortcut)
+            selectedIndex = 0
             refreshContent()
 
+            activity.supportActionBar?.setDisplayHomeAsUpEnabled(true)
             activity.supportActionBar?.setHomeAsUpIndicator(R.drawable.icon_action_bar_back)
-            activity.supportActionBar?.title = shortcut.name
         }
         else {
             val intent = Intent(activity, XServerDisplayActivity::class.java)

@@ -128,8 +128,7 @@ class SettingsActivity : BaseActivity() {
             return true
         }
 
-        if (itemId == R.id.menu_item_add ||
-            itemId == R.id.menu_item_view_style) {
+        if (itemId == R.id.menu_item_add) {
             return super.onOptionsItemSelected(item)
         }
 
