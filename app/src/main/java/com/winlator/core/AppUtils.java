@@ -379,10 +379,10 @@ public abstract class AppUtils {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
         int appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK);
         if (appTheme == SettingsFragment.APP_THEME_LIGHT) {
-            activity.setTheme(R.style.AppThemeLight);
+            activity.setTheme(R.style.AppThemeFullscreenLight);
         }
         else if (appTheme == SettingsFragment.APP_THEME_DARK) {
-            activity.setTheme(R.style.AppThemeDark);
+            activity.setTheme(R.style.AppThemeFullscreenDark);
         }
     }
 }

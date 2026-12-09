@@ -210,7 +210,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     }
 
     private fun downloadSelectedProfiles(items: Array<String>, positions: ArrayList<Int>) {
-        val activity = requireActivity() as MainActivity
+        val activity = requireActivity() as BaseActivity
         activity.preloaderDialog.show(R.string.downloading_file)
         currentProfile = null
         val processedItemCount = AtomicInteger()
@@ -233,7 +233,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     }
 
     private fun downloadProfileList() {
-        val activity = requireActivity() as MainActivity
+        val activity = requireActivity() as BaseActivity
         activity.preloaderDialog.show(R.string.loading)
         HttpUtils.download(String.format(INPUT_CONTROLS_URL, "index.txt")) { content ->
             activity.runOnUiThread {

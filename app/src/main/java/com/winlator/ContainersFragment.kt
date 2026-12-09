@@ -3,9 +3,6 @@ package com.winlator
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
@@ -31,7 +28,6 @@ class ContainersFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setHasOptionsMenu(true)
         preloaderDialog = PreloaderDialog(requireActivity())
     }
 
@@ -52,9 +48,10 @@ class ContainersFragment : Fragment() {
                 WinlatorTheme(darkTheme = darkTheme) {
                     ContainersScreen(
                         containers = containers,
+                        onAddContainer = ::addContainer,
                         onRun = ::runContainer,
-                        onOpenFileManager = { (activity as MainActivity).showFragment(ContainerFileManagerFragment(it.id)) },
-                        onEdit = { (activity as MainActivity).showFragment(ContainerDetailFragment(it.id)) },
+                        onOpenFileManager = { (activity as BaseActivity).openFileManager(it) },
+                        onEdit = { (activity as BaseActivity).showFragment(ContainerDetailFragment(it.id)) },
                         onDuplicate = ::duplicateContainer,
                         onRemove = ::removeContainer,
                         onInfo = { StorageInfoDialog(requireActivity(), it).show() },
@@ -94,19 +91,8 @@ class ContainersFragment : Fragment() {
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.containers_menu, menu)
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.menu_item_add) {
-            if (!RootFS.find(requireContext()).isValid) return false
-            parentFragmentManager.beginTransaction()
-                .addToBackStack(null)
-                .replace(R.id.FLFragmentContainer, ContainerDetailFragment())
-                .commit()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
+    private fun addContainer() {
+        if (!RootFS.find(requireContext()).isValid) return
+        (activity as BaseActivity).showFragment(ContainerDetailFragment())
     }
 }

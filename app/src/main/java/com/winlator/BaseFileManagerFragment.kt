@@ -174,7 +174,7 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
             refreshContent()
             if (folderStack.isEmpty()) {
                 val actionBar = (requireActivity() as AppCompatActivity).supportActionBar
-                actionBar?.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu)
+                actionBar?.setHomeAsUpIndicator(getHomeIndicatorRes())
                 actionBar?.title = getHomeTitle()
             }
             return true
@@ -247,6 +247,7 @@ abstract class BaseFileManagerFragment<T> : Fragment() {
     }
 
     protected abstract fun getHomeTitle(): String
+    protected open fun getHomeIndicatorRes(): Int = R.drawable.icon_action_bar_back
     protected abstract fun loadItems(): List<T>
 
     @Composable

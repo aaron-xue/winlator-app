@@ -687,7 +687,7 @@ class SettingsFragment : Fragment() {
 
     private fun reinstallSystemFiles() {
         ContentDialog.confirm(requireContext(), R.string.do_you_want_to_reinstall_system_files) {
-            RootFSInstaller.install(requireActivity() as MainActivity)
+            RootFSInstaller.install(requireActivity() as BaseActivity)
         }
     }
 
@@ -790,7 +790,7 @@ class SettingsFragment : Fragment() {
 
         if (editor.commit()) {
             if (!restartApp) {
-                (requireActivity() as MainActivity).navigate(R.id.menu_item_containers)
+                (requireActivity() as SettingsActivity).navigate(R.id.menu_item_containers)
             }
             else AppUtils.restartActivity(requireActivity())
         }

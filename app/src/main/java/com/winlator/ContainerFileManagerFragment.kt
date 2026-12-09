@@ -282,7 +282,7 @@ class ContainerFileManagerFragment : BaseFileManagerFragment<FileInfo> {
             actionBar?.title = getCurrentWorkingPath()
         }
         else {
-            actionBar?.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu)
+            actionBar?.setHomeAsUpIndicator(getHomeIndicatorRes())
             actionBar?.title = getHomeTitle()
         }
     }

@@ -9,6 +9,7 @@ import android.widget.ArrayAdapter;
 import android.widget.PopupMenu;
 import android.widget.Spinner;
 
+import com.winlator.BaseActivity;
 import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.contentdialog.ContentDialog;
@@ -272,7 +273,7 @@ public abstract class GeneralComponents {
         FileUtils.delete(tempDir);
     }
 
-    private static void openFileForInstall(final MainActivity activity, final Type type, final Spinner spinner, final String defaultItem) {
+    private static void openFileForInstall(final BaseActivity activity, final Type type, final Spinner spinner, final String defaultItem) {
         activity.setOpenFileCallback((uri) -> {
             String path = FileUtils.getFilePathFromUri(uri);
             if (path == null) return;
@@ -361,7 +362,7 @@ public abstract class GeneralComponents {
                     showDownloadableListDialog(type, spinner, defaultItem);
                     break;
                 case FILE:
-                    openFileForInstall((MainActivity)context, type, spinner, defaultItem);
+                    openFileForInstall((BaseActivity)context, type, spinner, defaultItem);
                     break;
                 case BOTH:
                     PopupMenu popupMenu = new PopupMenu(context, v);
@@ -370,7 +371,7 @@ public abstract class GeneralComponents {
                     popupMenu.setOnMenuItemClickListener((menuItem) -> {
                         int itemId = menuItem.getItemId();
                         if (itemId == R.id.menu_item_open_file) {
-                            openFileForInstall((MainActivity)context, type, spinner, defaultItem);
+                            openFileForInstall((BaseActivity)context, type, spinner, defaultItem);
                         }
                         else if (itemId == R.id.menu_item_download_file) {
                             showDownloadableListDialog(type, spinner, defaultItem);

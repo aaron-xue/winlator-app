@@ -36,6 +36,8 @@ class ShortcutsFragment : BaseFileManagerFragment<Shortcut>() {
 
     override fun getHomeTitle(): String = getString(R.string.shortcuts)
 
+    override fun getHomeIndicatorRes(): Int = R.drawable.icon_settings
+
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.shortcuts_menu, menu)
         refreshViewStyleMenuItem(menu.findItem(R.id.menu_item_view_style))

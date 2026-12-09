@@ -1,7 +1,6 @@
 package com.winlator.ui
 
 import androidx.appcompat.widget.Toolbar
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,10 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,13 +33,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.winlator.R
 
 private data class NavItem(val id: Int, val icon: Int, val label: Int)
 
-private val navItems = listOf(
-    NavItem(R.id.menu_item_shortcuts, R.drawable.icon_shortcut, R.string.shortcuts),
+private val settingsNavItems = listOf(
     NavItem(R.id.menu_item_containers, R.drawable.icon_container, R.string.containers),
     NavItem(R.id.menu_item_input_controls, R.drawable.icon_input_controls, R.string.input_controls),
     NavItem(R.id.menu_item_settings, R.drawable.icon_settings, R.string.settings),
@@ -49,17 +52,21 @@ private val NavToolbarBackground = Color(0xFF14141E)
 @Composable
 fun MainScreen(
     selectedItemId: Int,
+    showSettings: Boolean,
     onNavigate: (Int) -> Unit,
     onToolbarReady: (Toolbar) -> Unit,
     onReady: () -> Unit,
     fragmentContainer: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         onReady()
     }
 
     Row(Modifier.fillMaxSize()) {
-        NavigationPanel(selectedItemId, onNavigate)
+        if (showSettings) {
+            NavigationPanel(selectedItemId, onNavigate, onBack)
+        }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             AndroidView(
                 factory = { context ->
@@ -73,7 +80,7 @@ fun MainScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
                 fragmentContainer()
             }
         }
@@ -91,7 +98,10 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb(
 private fun NavigationPanel(
     selectedItemId: Int,
     onNavigate: (Int) -> Unit,
+    onBack: (() -> Unit)?,
 ) {
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Column(
         modifier = Modifier
             .width(232.dp)
@@ -99,28 +109,42 @@ private fun NavigationPanel(
             .background(NavPanelBackground)
             .border(width = 1.dp, color = MaterialTheme.colorScheme.outline),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .padding(start = 20.dp, bottom = 24.dp),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.logo),
-                contentDescription = null,
-                modifier = Modifier
-                    .width(153.dp)
-                    .height(52.dp),
-            )
-        }
+        SidebarHeader(onBack)
 
         Spacer(Modifier.height(4.dp))
 
-        navItems.forEach { item ->
+        settingsNavItems.forEach { item ->
             val selected = item.id == selectedItemId
             NavigationItem(item, selected) { onNavigate(item.id) }
         }
+
+        Spacer(Modifier.height(navBottomInset))
+    }
+}
+
+@Composable
+private fun SidebarHeader(onBack: (() -> Unit)?) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = onBack != null) { onBack?.invoke() }
+            .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 14.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.icon_action_bar_back),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.settings).uppercase(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+        )
     }
 }
 

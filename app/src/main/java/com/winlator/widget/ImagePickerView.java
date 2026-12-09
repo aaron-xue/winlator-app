@@ -17,6 +17,7 @@ import android.widget.PopupWindow;
 
 import androidx.annotation.Nullable;
 
+import com.winlator.BaseActivity;
 import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.core.AppUtils;
@@ -122,7 +123,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
 
         View browseButton = view.findViewById(R.id.BTBrowse);
         browseButton.setOnClickListener((v) -> {
-            MainActivity activity = (MainActivity)context;
+            BaseActivity activity = (BaseActivity)context;
             Intent intent = new Intent(Intent.ACTION_PICK);
             intent.setType("image/*");
             activity.setOpenFileCallback((data) -> {
