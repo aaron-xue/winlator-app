@@ -1,9 +1,7 @@
 package com.winlator.win32;
 
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 
-import com.winlator.core.ImageUtils;
 import com.winlator.core.StreamUtils;
 import com.winlator.core.StringUtils;
 
@@ -20,7 +18,6 @@ import java.util.Arrays;
 import java.util.Stack;
 
 public class PEParser {
-    private static final byte RT_ICON = 3;
     private static final byte RT_VERSION = 16;
     private final File peFile;
     private int resourcesRVA = 0;
@@ -363,69 +360,6 @@ public class PEParser {
         return dataEntries;
     }
 
-    private Bitmap decodeIcon(int iconIndex, boolean largeIcon, ArrayList<ImageResourceDataEntry> dataEntries) {
-        for (int i = 0; i < dataEntries.size(); i++) {
-            ImageResourceDataEntry dataEntry = dataEntries.get(i);
-            int fileOffset = dataEntry.offsetToData - resourcesRVA + resourcesOffset;
-
-            ByteBuffer iconData = readResourceData(fileOffset, dataEntry.size);
-            if (iconData != null) {
-                if (ImageUtils.isPNGData(iconData)) {
-                    BitmapFactory.Options options = new BitmapFactory.Options();
-                    options.inJustDecodeBounds = true;
-                    BitmapFactory.decodeByteArray(iconData.array(), 0, iconData.limit(), options);
-
-                    boolean success = iconIndex >= 0 ? i == iconIndex : (largeIcon == (options.outWidth >= 32));
-                    if (success) return BitmapFactory.decodeByteArray(iconData.array(), 0, iconData.limit());
-                }
-                else {
-                    int bitmapOffset = iconData.getInt();
-                    int bmpWidth = iconData.getInt();
-                    int bmpHeight = iconData.getInt();
-                    short colorPlanes = iconData.getShort();
-                    short bitCount = iconData.getShort();
-                    int compression = iconData.getInt();
-                    int sizeImage = iconData.getInt();
-                    int xPelsPerMeter = iconData.getInt();
-                    int yPelsPerMeter = iconData.getInt();
-                    int clrUsed = iconData.getInt();
-
-                    if (bitCount == 8 && (compression != 0 || clrUsed != 0)) continue;
-
-                    boolean success = (iconIndex >= 0 ? i == iconIndex : (largeIcon == (bmpWidth >= 32))) && bitCount >= 8;
-                    if (success) {
-                        iconData.position(bitmapOffset);
-                        Bitmap bitmap = MSBitmap.decodeBuffer(bmpWidth, bmpWidth, bitCount, iconData);
-                        if (bitmap != null) return bitmap;
-                    }
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private Bitmap extractIcon(int iconIndex) {
-        if (!peFile.isFile()) return null;
-
-        ImageResourceDirectory rootDirectory = readImageResourceDirectory(RT_ICON);
-        if (rootDirectory == null) return null;
-        ArrayList<ImageResourceDataEntry> dataEntries = readImageResourceDataEntries(rootDirectory);
-
-        if (iconIndex >= 0) {
-            return decodeIcon(iconIndex, true, dataEntries);
-        }
-        else {
-            Bitmap bitmap = decodeIcon(-1, true, dataEntries);
-            if (bitmap != null) return bitmap;
-
-            bitmap = decodeIcon(-1, false, dataEntries);
-            if (bitmap != null) return bitmap;
-        }
-
-        return null;
-    }
-
     public static FileVersionInfo getFileVersionInfo(File peFile) {
         if (!peFile.isFile()) return null;
 
@@ -495,10 +429,10 @@ public class PEParser {
     }
 
     public static Bitmap extractIcon(File peFile) {
-        return extractIcon(peFile, -1);
+        return PeIconExtractor.extractIcon(peFile);
     }
 
     public static Bitmap extractIcon(File peFile, int iconIndex) {
-        return (new PEParser(peFile)).extractIcon(iconIndex);
+        return PeIconExtractor.extractIcon(peFile);
     }
 }
