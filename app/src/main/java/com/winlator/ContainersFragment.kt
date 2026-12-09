@@ -16,6 +16,7 @@ import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.ContentDialog
 import com.winlator.contentdialog.StorageInfoDialog
+import com.winlator.core.ContainerSettingsComposeDialog
 import com.winlator.core.PreloaderDialog
 import com.winlator.ui.ContainersScreen
 import com.winlator.ui.theme.WinlatorTheme
@@ -51,7 +52,7 @@ class ContainersFragment : Fragment() {
                         onAddContainer = ::addContainer,
                         onRun = ::runContainer,
                         onOpenFileManager = { (activity as BaseActivity).openFileManager(it) },
-                        onEdit = { (activity as BaseActivity).showFragment(ContainerDetailFragment(it.id)) },
+                        onEdit = { ContainerSettingsComposeDialog(requireActivity(), it.id).show { reloadContainers() } },
                         onDuplicate = ::duplicateContainer,
                         onRemove = ::removeContainer,
                         onInfo = { StorageInfoDialog(requireActivity(), it).show() },
@@ -93,6 +94,6 @@ class ContainersFragment : Fragment() {
 
     private fun addContainer() {
         if (!RootFS.find(requireContext()).isValid) return
-        (activity as BaseActivity).showFragment(ContainerDetailFragment())
+        ContainerSettingsComposeDialog(requireActivity(), 0).show { reloadContainers() }
     }
 }
