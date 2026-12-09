@@ -71,30 +71,30 @@ abstract class BaseActivity : AppCompatActivity() {
         )
     }
 
-    private fun createShortcut(container: Container, exePath: String) {
+    fun createShortcut(container: Container, exePath: String, name: String? = null) {
+        val shortcutName = name ?: FileUtils.getBasename(exePath)
         val dosPath = WineUtils.unixToDOSPath(exePath, container)
-        val name = FileUtils.getBasename(exePath)
         val desktopDir = File(container.userDir, "Desktop")
         if (!desktopDir.isDirectory) desktopDir.mkdirs()
 
         val linkInfo = MSLink.LinkInfo()
         linkInfo.targetPath = dosPath
         linkInfo.iconLocation = dosPath
-        MSLink.createFile(linkInfo, File(desktopDir, name + ".lnk"))
+        MSLink.createFile(linkInfo, File(desktopDir, shortcutName + ".lnk"))
 
         try {
             val bitmap = PEParser.extractIcon(File(exePath))
             if (bitmap != null) {
                 val iconsDir = container.getIconsDir(48)
                 if (!iconsDir.isDirectory) iconsDir.mkdirs()
-                ImageUtils.save(bitmap, File(iconsDir, name + ".png"), Bitmap.CompressFormat.PNG, 100)
+                ImageUtils.save(bitmap, File(iconsDir, shortcutName + ".png"), Bitmap.CompressFormat.PNG, 100)
             }
         }
         catch (e: Exception) {}
 
         val forwardPath = dosPath.replace("\\", "/")
-        val content = "[Desktop Entry]\nName=$name\nExec=wine $forwardPath\nType=Application\n"
-        FileUtils.writeString(File(desktopDir, name + ".desktop"), content)
+        val content = "[Desktop Entry]\nName=$shortcutName\nExec=wine $forwardPath\nType=Application\n"
+        FileUtils.writeString(File(desktopDir, shortcutName + ".desktop"), content)
 
         AppUtils.showToast(this, R.string.file_manager_shortcut_created)
     }

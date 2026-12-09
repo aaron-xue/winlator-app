@@ -150,8 +150,7 @@ class SettingsActivity : BaseActivity() {
         }
 
         if (itemId == R.id.menu_item_add ||
-            itemId == R.id.menu_item_view_style ||
-            itemId == R.id.menu_item_new_folder) {
+            itemId == R.id.menu_item_view_style) {
             return super.onOptionsItemSelected(item)
         }
 

@@ -46,9 +46,6 @@ private val settingsNavItems = listOf(
     NavItem(R.id.menu_item_about, R.drawable.icon_about, R.string.about),
 )
 
-private val NavPanelBackground = Color(0xFF161622)
-private val NavToolbarBackground = Color(0xFF14141E)
-
 @Composable
 fun MainScreen(
     selectedItemId: Int,
@@ -63,6 +60,9 @@ fun MainScreen(
         onReady()
     }
 
+    val toolbarBackground = MaterialTheme.colorScheme.surface
+    val toolbarContentColor = MaterialTheme.colorScheme.onSurface
+
     Row(Modifier.fillMaxSize()) {
         if (showSettings) {
             NavigationPanel(selectedItemId, onNavigate, onBack)
@@ -73,8 +73,8 @@ fun MainScreen(
                     Toolbar(context).apply {
                         id = R.id.Toolbar
                         title = context.getString(R.string.app_name)
-                        setBackgroundColor(NavToolbarBackground.toArgb())
-                        setTitleTextColor(android.graphics.Color.WHITE)
+                        setBackgroundColor(toolbarBackground.toArgb())
+                        setTitleTextColor(toolbarContentColor.toArgb())
                         onToolbarReady(this)
                     }
                 },
@@ -106,7 +106,7 @@ private fun NavigationPanel(
         modifier = Modifier
             .width(232.dp)
             .fillMaxHeight()
-            .background(NavPanelBackground)
+            .background(MaterialTheme.colorScheme.surface)
             .border(width = 1.dp, color = MaterialTheme.colorScheme.outline),
     ) {
         SidebarHeader(onBack)

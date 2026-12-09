@@ -10,6 +10,9 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,11 +31,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -51,18 +63,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
+import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.container.Shortcut
 import com.winlator.contentdialog.ContentDialog
-import com.winlator.contentdialog.CreateFolderDialog
 import com.winlator.contentdialog.ShortcutSettingsDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.UnitUtils
+import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.theme.WinlatorTheme
 import java.io.File
@@ -82,6 +96,7 @@ class ShortcutsFragment : Fragment() {
 
     private var itemsList by mutableStateOf<List<Shortcut>>(emptyList())
     private var showPasteButton by mutableStateOf(false)
+    private var showAddShortcutDialog by mutableStateOf(false)
 
     private class Clipboard(
         var targetDir: File?,
@@ -163,18 +178,37 @@ class ShortcutsFragment : Fragment() {
                 }
             }
 
-            if (showPasteButton) {
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (showPasteButton) {
+                    FloatingActionButton(
+                        onClick = { pasteFiles() },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.icon_paste),
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                }
                 FloatingActionButton(
-                    onClick = { pasteFiles() },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    onClick = { addShortcut() },
                     containerColor = MaterialTheme.colorScheme.primary,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.icon_paste),
+                        painter = painterResource(R.drawable.icon_add),
                         contentDescription = null,
                         tint = Color.White,
                     )
                 }
+            }
+
+            if (showAddShortcutDialog) {
+                AddShortcutDialog(onDismiss = { showAddShortcutDialog = false })
             }
         }
     }
@@ -271,6 +305,180 @@ class ShortcutsFragment : Fragment() {
         if (clipboard != null) {
             clipboard = null
             showPasteButton = false
+        }
+    }
+
+    private fun addShortcut() {
+        if (manager.containers.isEmpty()) {
+            AppUtils.showToast(requireContext(), R.string.file_manager_no_containers)
+            return
+        }
+        showAddShortcutDialog = true
+    }
+
+    @Composable
+    private fun AddShortcutDialog(onDismiss: () -> Unit) {
+        val activity = requireActivity() as BaseActivity
+        val containers = manager.containers
+        val folderContainer = if (folderStack.isNotEmpty()) folderStack.peek().container else null
+
+        var selectedExePath by remember { mutableStateOf<String?>(null) }
+        var gameName by remember { mutableStateOf("") }
+        var selectedContainer by remember { mutableStateOf(folderContainer ?: containers.firstOrNull()) }
+        var containerMenuExpanded by remember { mutableStateOf(false) }
+
+        val canAdd = selectedExePath != null && selectedContainer != null && gameName.isNotBlank()
+
+        Dialog(onDismissRequest = onDismiss) {
+            WinlatorCard {
+                Text(
+                    text = stringResource(R.string.add_game),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .clickable {
+                            DirectoryPickerDialog.showFile(
+                                activity = activity,
+                                initialPath = selectedExePath,
+                                title = getString(R.string.select_executable),
+                                allowedExtensions = DirectoryPickerDialog.ExecutableExtensions,
+                                onSelected = { path ->
+                                    selectedExePath = path
+                                    if (gameName.isBlank()) gameName = FileUtils.getBasename(path)
+                                },
+                            )
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.icon_open),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = selectedExePath ?: stringResource(R.string.select_executable),
+                        color = if (selectedExePath == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = gameName,
+                    onValueChange = { gameName = it },
+                    label = { Text(stringResource(R.string.name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
+
+                if (folderContainer == null && containers.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                .clickable { containerMenuExpanded = true }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = selectedContainer?.name ?: stringResource(R.string.container),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = containerMenuExpanded,
+                            onDismissRequest = { containerMenuExpanded = false },
+                        ) {
+                            containers.forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text(c.name) },
+                                    onClick = {
+                                        selectedContainer = c
+                                        containerMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(40.dp),
+                    ) {
+                        Text(stringResource(R.string.cancel), fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val container = selectedContainer
+                            val exePath = selectedExePath
+                            if (container != null && exePath != null) {
+                                activity.createShortcut(container, exePath, gameName.trim())
+                                refreshContent()
+                                onDismiss()
+                            }
+                        },
+                        enabled = canAdd,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(40.dp),
+                    ) {
+                        Text(stringResource(R.string.add), fontSize = 14.sp)
+                    }
+                }
+            }
         }
     }
 
@@ -432,35 +640,12 @@ class ShortcutsFragment : Fragment() {
         }
     }
 
-    private fun createFolder() {
-        clearClipboard()
-        if (manager.containers.isEmpty()) return
-        val createFolderDialog = CreateFolderDialog(manager)
-        createFolderDialog.setOnCreateFolderListener { container, name ->
-            val desktopDir = File(container.userDir, "Desktop")
-            val parent = if (folderStack.isNotEmpty()) folderStack.peek().file else desktopDir
-            val file = File(parent, name)
-            if (file.isDirectory) {
-                AppUtils.showToast(requireContext(), R.string.there_already_file_with_that_name)
-            }
-            else {
-                file.mkdir()
-                refreshContent()
-            }
-        }
-        createFolderDialog.show()
-    }
-
     override fun onOptionsItemSelected(menuItem: MenuItem): Boolean {
         when (menuItem.itemId) {
             R.id.menu_item_view_style -> {
                 setViewStyle(if (currentViewStyle == ViewStyle.GRID) ViewStyle.LIST else ViewStyle.GRID)
                 preferences.edit().putString("shortcuts_view_style", currentViewStyle.name).apply()
                 refreshViewStyleMenuItem(menuItem)
-                return true
-            }
-            R.id.menu_item_new_folder -> {
-                createFolder()
                 return true
             }
             else -> return super.onOptionsItemSelected(menuItem)

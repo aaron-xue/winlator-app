@@ -5,6 +5,8 @@
     <string name="edit">编辑</string>
     <string name="remove">删除</string>
     <string name="add">添加</string>
+    <string name="add_game">添加游戏</string>
+    <string name="select_executable">选择可执行文件</string>
     <string name="shortcuts">快捷方式</string>
     <string name="containers">容器</string>
     <string name="input_controls">输入控制</string>

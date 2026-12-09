@@ -36,6 +36,7 @@ class MainActivity : BaseActivity() {
     private lateinit var preferences: SharedPreferences
     private var forwardToSettings = false
     private var storagePermissionRequested = false
+    private var appTheme = SettingsFragment.APP_THEME_DARK.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppUtils.setActivityTheme(this)
@@ -44,12 +45,13 @@ class MainActivity : BaseActivity() {
         preferences = PreferenceManager.getDefaultSharedPreferences(this)
 
         val intent = intent
-        forwardToSettings = shouldOpenSettings(intent)
+        forwardToSettings = savedInstanceState == null && shouldOpenSettings(intent)
         if (forwardToSettings) {
             openSettings(intent)
         }
 
-        val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
+        appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt())
+        val darkTheme = appTheme != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         setContent {
             WinlatorTheme(darkTheme = darkTheme) {
@@ -109,6 +111,11 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        val savedTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt())
+        if (savedTheme != appTheme) {
+            recreate()
+            return
+        }
         if (!forwardToSettings && storagePermissionRequested &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
             storagePermissionRequested = false
