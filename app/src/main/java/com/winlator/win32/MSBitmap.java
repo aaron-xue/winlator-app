@@ -14,7 +14,7 @@ import java.nio.ByteOrder;
 public abstract class MSBitmap {
     public static Bitmap decodeBuffer(int width, int height, int bitCount, ByteBuffer data) {
         if (width == 0 || height == 0) return null;
-        byte r, g, b, a;
+        byte r, g, b;
         int i, j, x, y, line;
 
         boolean invertY = true;
@@ -33,13 +33,13 @@ public abstract class MSBitmap {
                     b = data.get(i++);
                     g = data.get(i++);
                     r = data.get(i++);
-                    a = data.get(i++);
+                    data.get(i++); // 跳过 alpha 字节（透明度由 AND mask 负责），避免整体透明导致黑块
 
                     j = line * width * 4 + x * 4;
                     pixels.put(j+2, b);
                     pixels.put(j+1, g);
                     pixels.put(j+0, r);
-                    pixels.put(j+3, a);
+                    pixels.put(j+3, (byte)255);
                 }
 
                 i += width % 4;

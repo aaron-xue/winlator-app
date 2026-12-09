@@ -93,7 +93,7 @@ abstract class BaseActivity : AppCompatActivity() {
         catch (e: Exception) {}
 
         val forwardPath = dosPath.replace("\\", "/")
-        val content = "[Desktop Entry]\nName=$shortcutName\nExec=wine $forwardPath\nType=Application\n"
+        val content = "[Desktop Entry]\nName=$shortcutName\nExec=wine $forwardPath\nIcon=$shortcutName\nType=Application\n"
         FileUtils.writeString(File(desktopDir, shortcutName + ".desktop"), content)
 
         AppUtils.showToast(this, R.string.file_manager_shortcut_created)

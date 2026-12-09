@@ -40,6 +40,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -492,6 +493,7 @@ class ShortcutsFragment : Fragment() {
         FileManagerItem(
             viewStyle = viewStyle,
             icon = icon,
+            iconTint = if (item.icon != null) Color.Unspecified else LocalContentColor.current,
             title = item.name,
             subtitle = item.container.name,
             runIconRes = if (item.file.isDirectory) R.drawable.icon_open else R.drawable.icon_run,
@@ -534,6 +536,7 @@ class ShortcutsFragment : Fragment() {
     private fun FileManagerItem(
         viewStyle: ViewStyle,
         icon: Painter,
+        iconTint: Color,
         title: String,
         subtitle: String?,
         runIconRes: Int,
@@ -549,7 +552,7 @@ class ShortcutsFragment : Fragment() {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -599,7 +602,7 @@ class ShortcutsFragment : Fragment() {
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(54.dp))
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(54.dp))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = title,
