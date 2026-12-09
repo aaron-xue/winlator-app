@@ -75,6 +75,8 @@ fun MainScreen(
                         title = context.getString(R.string.app_name)
                         setBackgroundColor(toolbarBackground.toArgb())
                         setTitleTextColor(toolbarContentColor.toArgb())
+                        val contentInset = (16f * context.resources.displayMetrics.density).toInt()
+                        setContentInsetsAbsolute(contentInset, contentInset)
                         onToolbarReady(this)
                     }
                 },

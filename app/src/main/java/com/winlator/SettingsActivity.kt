@@ -45,7 +45,6 @@ class SettingsActivity : BaseActivity() {
                     onNavigate = ::navigate,
                     onToolbarReady = { toolbar ->
                         setSupportActionBar(toolbar)
-                        updateHomeIndicator()
                     },
                     onReady = { onContentReady(intent) },
                     onBack = ::onHomeClicked,
@@ -93,25 +92,12 @@ class SettingsActivity : BaseActivity() {
             R.id.menu_item_settings -> showFragment(SettingsFragment())
             R.id.menu_item_about -> AboutDialog(this).show()
         }
-        updateHomeIndicator()
-    }
-
-    private fun updateHomeIndicator() {
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.setHomeAsUpIndicator(R.drawable.icon_action_bar_back)
     }
 
     private fun onHomeClicked() {
         if (editInputControls) {
             setResult(RESULT_OK)
             finish()
-            return
-        }
-
-        val fragment = currentFragment
-
-        if (fragment is ContainerDetailFragment) {
-            navigate(R.id.menu_item_containers)
             return
         }
 
@@ -129,13 +115,6 @@ class SettingsActivity : BaseActivity() {
         if (editInputControls) {
             setResult(RESULT_OK)
             finish()
-            return
-        }
-
-        val fragment = currentFragment
-
-        if (fragment is ContainerDetailFragment) {
-            navigate(R.id.menu_item_containers)
             return
         }
 
