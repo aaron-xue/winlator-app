@@ -1,0 +1,755 @@
+package com.winlator.ui
+
+import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Monitor
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.winlator.R
+import com.winlator.ui.theme.WinlatorTheme
+
+data class XServerDrawerItem(
+    val itemId: Int,
+    val title: String,
+    val icon: ImageVector,
+    val active: Boolean = false,
+)
+
+fun interface XServerDrawerActionListener {
+    fun onActionSelected(itemId: Int)
+}
+
+class XServerDrawerRevealController {
+    internal val revealed = mutableStateOf(false)
+
+    fun onDrawerOpened() {
+        revealed.value = true
+    }
+
+    fun onDrawerClosed() {
+        revealed.value = false
+    }
+}
+
+fun setupXServerDrawerComposeView(
+    composeView: ComposeView,
+    showLogs: Boolean,
+    listener: XServerDrawerActionListener,
+): XServerDrawerRevealController {
+    val controller = XServerDrawerRevealController()
+    val context: Context = composeView.context
+
+    val mainMenuTitle = context.getString(R.string.session_drawer_main_menu_title)
+
+    val railItems =
+        buildList {
+            add(XServerDrawerItem(R.id.menu_item_input_controls, context.getString(R.string.input_controls), Icons.Outlined.SportsEsports))
+            add(XServerDrawerItem(R.id.menu_item_screen_effect, context.getString(R.string.screen_effect), Icons.Outlined.Tune))
+        }
+
+    val cardItems =
+        buildList {
+            add(XServerDrawerItem(R.id.menu_item_keyboard, context.getString(R.string.keyboard), Icons.Outlined.Keyboard))
+            add(XServerDrawerItem(R.id.menu_item_toggle_fullscreen, context.getString(R.string.toggle_fullscreen), Icons.Outlined.Fullscreen))
+            add(XServerDrawerItem(R.id.menu_item_active_windows, context.getString(R.string.active_windows), Icons.AutoMirrored.Outlined.ViewList))
+            add(XServerDrawerItem(R.id.menu_item_task_manager, context.getString(R.string.task_manager), Icons.Outlined.Monitor))
+            add(XServerDrawerItem(R.id.menu_item_magnifier, context.getString(R.string.magnifier), Icons.Outlined.ZoomIn))
+            add(XServerDrawerItem(R.id.menu_item_pip_mode, context.getString(R.string.pip_mode), Icons.Outlined.PictureInPictureAlt))
+            add(XServerDrawerItem(R.id.menu_item_touchpad_help, context.getString(R.string.touchpad_help), Icons.Outlined.TouchApp))
+            if (showLogs) {
+                add(XServerDrawerItem(R.id.menu_item_logs, context.getString(R.string.logs), Icons.Outlined.Terminal))
+            }
+        }
+
+    val pauseItem = XServerDrawerItem(R.id.menu_item_pause, context.getString(R.string.session_drawer_pause), Icons.Outlined.Pause)
+    val exitItem = XServerDrawerItem(R.id.menu_item_exit, context.getString(R.string.exit), Icons.AutoMirrored.Outlined.ExitToApp)
+
+    composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    composeView.setContent {
+        WinlatorTheme {
+            XServerDrawerContent(
+                mainMenuTitle = mainMenuTitle,
+                railItems = railItems,
+                cardItems = cardItems,
+                pauseItem = pauseItem,
+                exitItem = exitItem,
+                revealed = controller.revealed.value,
+                listener = listener,
+            )
+        }
+    }
+    return controller
+}
+
+private val DrawerAccent = SessionDrawerStyle.Accent
+private val DrawerActiveAccent = SessionDrawerStyle.ActiveAccent
+private val DrawerFocusFill = SessionDrawerStyle.FocusFill
+private val DrawerTextPrimary = SessionDrawerStyle.TextPrimary
+private val DrawerTextSecondary = SessionDrawerStyle.TextSecondary
+private val TopRailSurfaceColor = SessionDrawerStyle.TopRailSurface
+private val TileExitResting = SessionDrawerStyle.TileExitResting
+private val TileExitPressed = SessionDrawerStyle.TileExitPressed
+private val PaneInnerResting = SessionDrawerStyle.PaneInnerResting
+private val PaneInnerPressed = SessionDrawerStyle.PaneInnerPressed
+private val RestingCardBorder = SessionDrawerStyle.RestingCardBorder
+private val DisabledCardBorder = SessionDrawerStyle.DisabledCardBorder
+private val ActiveCardBorder = SessionDrawerStyle.ActiveCardBorder
+private val GlassExitTint = SessionDrawerStyle.GlassExitTint
+private val BottomDividerColor = SessionDrawerStyle.Divider
+private const val DrawerGradientLift = SessionDrawerStyle.GradientLift
+
+private val LocalPaneScale = staticCompositionLocalOf { 1f }
+
+private val TopRailTileMinWidth = 60.dp
+private val TopRailTileHorizontalPadding = 10.dp
+private val TopRailTileTopPadding = 10.dp
+private val TopRailTileBottomPadding = 7.dp
+private val TopRailTileSpacing = 10.dp
+
+private const val ActionCardColumns = 3
+private val ActionCardSpacing = 8.dp
+
+private const val ActionCardRevealStaggerMs = 28
+private const val ActionCardRevealDurationMs = 220
+
+private fun computePaneScale(availableHeight: Dp): Float =
+    (availableHeight.value / SessionDrawerStyle.PaneScaleReferenceHeightDp)
+        .coerceIn(SessionDrawerStyle.PaneScaleMin, 1f)
+
+@Composable
+private fun XServerDrawerContent(
+    mainMenuTitle: String,
+    railItems: List<XServerDrawerItem>,
+    cardItems: List<XServerDrawerItem>,
+    pauseItem: XServerDrawerItem,
+    exitItem: XServerDrawerItem,
+    revealed: Boolean,
+    listener: XServerDrawerActionListener,
+) {
+    val cardsRevealed = remember { mutableStateOf(false) }
+    LaunchedEffect(revealed) { cardsRevealed.value = revealed }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = SessionDrawerStyle.StartPadding,
+                        top = SessionDrawerStyle.VerticalPadding,
+                        bottom = SessionDrawerStyle.VerticalPadding,
+                    )
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(SessionDrawerStyle.PaneSurface),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val paneScale = computePaneScale(maxHeight)
+                CompositionLocalProvider(LocalPaneScale provides paneScale) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TopRail(
+                            mainMenuTitle = mainMenuTitle,
+                            railItems = railItems,
+                            onMenuClick = {},
+                            onTabClick = { item ->
+                                listener.onActionSelected(item.itemId)
+                            },
+                        )
+
+                        ThinDivider()
+
+                        ActionCardGrid(
+                            cardItems = cardItems,
+                            cardsRevealed = cardsRevealed.value,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                            onClick = { item ->
+                                listener.onActionSelected(item.itemId)
+                            },
+                        )
+
+                        ThinDivider()
+
+                        BottomActions(
+                            pauseItem = pauseItem,
+                            exitItem = exitItem,
+                            onClick = { item ->
+                                listener.onActionSelected(item.itemId)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class RailTileBounds(val offsetX: Float, val width: Float, val height: Float)
+
+@Composable
+private fun TopRail(
+    mainMenuTitle: String,
+    railItems: List<XServerDrawerItem>,
+    onMenuClick: () -> Unit,
+    onTabClick: (XServerDrawerItem) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val density = LocalDensity.current
+
+    val tileBounds = remember { mutableStateMapOf<String, RailTileBounds>() }
+    val railScroll = rememberScrollState()
+
+    // The main menu is the always-selected tab in this single-level drawer.
+    val selectedKey = "menu"
+    val selectedBounds = tileBounds[selectedKey]
+
+    val indicatorAnimSpec = tween<Dp>(durationMillis = 240, easing = FastOutSlowInEasing)
+    val indicatorX by animateDpAsState(
+        targetValue = selectedBounds?.let { with(density) { it.offsetX.toDp() } } ?: 0.dp,
+        animationSpec = indicatorAnimSpec,
+        label = "topRailIndicatorX",
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = selectedBounds?.let { with(density) { it.width.toDp() } } ?: 0.dp,
+        animationSpec = indicatorAnimSpec,
+        label = "topRailIndicatorW",
+    )
+    val indicatorTileHeight by animateDpAsState(
+        targetValue = selectedBounds?.let { with(density) { it.height.toDp() } } ?: 0.dp,
+        animationSpec = indicatorAnimSpec,
+        label = "topRailIndicatorTileHeight",
+    )
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (selectedBounds != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "topRailIndicatorAlpha",
+    )
+
+    val underlineThickness = (2f * paneScale).dp
+    val underlineHorizontalInset = (6f * paneScale).dp
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(TopRailSurfaceColor)
+                .padding(
+                    start = (10f * paneScale).dp,
+                    end = (10f * paneScale).dp,
+                    top = (5f * paneScale).dp,
+                    bottom = (2f * paneScale).dp,
+                ),
+    ) {
+        if (selectedBounds != null) {
+            Box(
+                modifier =
+                    Modifier
+                        .offset(
+                            x = indicatorX - with(density) { railScroll.value.toDp() } + underlineHorizontalInset,
+                            y = indicatorTileHeight - underlineThickness,
+                        )
+                        .width((indicatorWidth - underlineHorizontalInset * 2).coerceAtLeast(0.dp))
+                        .height(underlineThickness)
+                        .graphicsLayer { alpha = indicatorAlpha }
+                        .clip(RoundedCornerShape(underlineThickness / 2))
+                        .background(DrawerAccent),
+            )
+        }
+
+        Row(
+            modifier = Modifier.horizontalScroll(railScroll),
+            horizontalArrangement = Arrangement.spacedBy(TopRailTileSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TopRailTile(
+                icon = Icons.Outlined.Apps,
+                label = mainMenuTitle,
+                active = false,
+                selected = true,
+                onClick = onMenuClick,
+                tileKey = "menu",
+                onBoundsChanged = { tileBounds["menu"] = it },
+            )
+            railItems.forEach { item ->
+                TopRailTile(
+                    icon = item.icon,
+                    label = item.title,
+                    active = item.active,
+                    selected = false,
+                    onClick = { onTabClick(item) },
+                    tileKey = item.itemId.toString(),
+                    onBoundsChanged = { tileBounds[item.itemId.toString()] = it },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopRailTile(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tileKey: String,
+    onBoundsChanged: (RailTileBounds) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+
+    val minWidth = TopRailTileMinWidth * paneScale
+    val horizontalPadding = TopRailTileHorizontalPadding * paneScale
+    val topPadding = TopRailTileTopPadding * paneScale
+    val bottomPadding = TopRailTileBottomPadding * paneScale
+    val cornerRadius = (12f * paneScale).dp
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec =
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+        label = "topRailScale_$tileKey",
+    )
+    val bgColor by animateColorAsState(
+        targetValue =
+            when {
+                pressed && !selected -> SessionDrawerStyle.PaneSurfacePressed
+                else -> Color.Transparent
+            },
+        animationSpec = tween(120),
+        label = "topRailBg_$tileKey",
+    )
+    val tint by animateColorAsState(
+        targetValue =
+            when {
+                selected -> DrawerAccent
+                active -> DrawerActiveAccent
+                else -> DrawerTextPrimary
+            },
+        animationSpec = tween(120),
+        label = "topRailTint_$tileKey",
+    )
+
+    val shape = RoundedCornerShape(cornerRadius)
+    Column(
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = minWidth)
+                .onGloballyPositioned { coords ->
+                    val bounds = coords.boundsInParent()
+                    onBoundsChanged(
+                        RailTileBounds(
+                            offsetX = bounds.left,
+                            width = bounds.width,
+                            height = bounds.height,
+                        ),
+                    )
+                }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(shape)
+                .background(bgColor)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = topPadding,
+                    bottom = bottomPadding,
+                ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size((22f * paneScale).dp),
+        )
+        Spacer(Modifier.height((2f * paneScale).dp))
+        Text(
+            text = label,
+            color = DrawerTextPrimary,
+            fontSize = (12f * paneScale).sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            letterSpacing = 0.2.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionCardGrid(
+    cardItems: List<XServerDrawerItem>,
+    cardsRevealed: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (XServerDrawerItem) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val verticalPadding = (10f * paneScale).dp
+    val horizontalPadding = (10f * paneScale).dp
+    BoxWithConstraints(modifier = modifier) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ActionCardSpacing),
+                verticalArrangement = Arrangement.spacedBy(ActionCardSpacing),
+                maxItemsInEachRow = ActionCardColumns,
+            ) {
+                cardItems.forEachIndexed { index, item ->
+                    ActionCard(
+                        item = item,
+                        label = item.title,
+                        revealIndex = index,
+                        revealed = cardsRevealed,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(1f),
+                        onClick = { onClick(item) },
+                    )
+                }
+                val trailing = (ActionCardColumns - cardItems.size % ActionCardColumns) % ActionCardColumns
+                repeat(trailing) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(
+    item: XServerDrawerItem,
+    label: String,
+    revealIndex: Int,
+    revealed: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+    val enabled = true
+
+    val staggerDelay = revealIndex * ActionCardRevealStaggerMs
+    val revealAlpha by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec =
+            tween(
+                durationMillis = ActionCardRevealDurationMs,
+                delayMillis = staggerDelay,
+                easing = FastOutSlowInEasing,
+            ),
+        label = "actionCardReveal_${item.itemId}",
+    )
+    val revealOffsetY by animateDpAsState(
+        targetValue = if (revealed) 0.dp else 8.dp,
+        animationSpec =
+            tween(
+                durationMillis = ActionCardRevealDurationMs,
+                delayMillis = staggerDelay,
+                easing = FastOutSlowInEasing,
+            ),
+        label = "actionCardRevealOffset_${item.itemId}",
+    )
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.96f else 1f,
+        animationSpec =
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+        label = "actionCardScale_${item.itemId}",
+    )
+    val bgColor by animateColorAsState(
+        targetValue =
+            when {
+                pressed -> PaneInnerPressed
+                else -> PaneInnerResting
+            },
+        animationSpec = tween(120),
+        label = "actionCardBg_${item.itemId}",
+    )
+    val borderColor by animateColorAsState(
+        targetValue =
+            when {
+                item.active -> ActiveCardBorder
+                else -> RestingCardBorder
+            },
+        animationSpec = tween(120),
+        label = "actionCardBorder_${item.itemId}",
+    )
+    val tint by animateColorAsState(
+        targetValue =
+            when {
+                item.active -> DrawerActiveAccent
+                else -> DrawerTextPrimary
+            },
+        animationSpec = tween(120),
+        label = "actionCardTint_${item.itemId}",
+    )
+
+    val cornerRadius = (12f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val topColor =
+        Color(
+            red = (bgColor.red + (1f - bgColor.red) * DrawerGradientLift).coerceIn(0f, 1f),
+            green = (bgColor.green + (1f - bgColor.green) * DrawerGradientLift).coerceIn(0f, 1f),
+            blue = (bgColor.blue + (1f - bgColor.blue) * DrawerGradientLift).coerceIn(0f, 1f),
+            alpha = bgColor.alpha,
+        )
+    val cardBrush = Brush.verticalGradient(listOf(topColor, bgColor))
+    Column(
+        modifier =
+            modifier
+                .offset(y = revealOffsetY)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = revealAlpha
+                }
+                .clip(shape)
+                .background(cardBrush)
+                .border(1.dp, borderColor, shape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(vertical = (8f * paneScale).dp, horizontal = (4f * paneScale).dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = item.title,
+            tint = tint,
+            modifier = Modifier.size((24f * paneScale).dp),
+        )
+        Spacer(Modifier.height((4f * paneScale).dp))
+        Text(
+            text = label,
+            color = if (enabled) DrawerTextPrimary else DrawerTextSecondary.copy(alpha = 0.45f),
+            fontSize = (13f * paneScale).sp,
+            fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Medium,
+            letterSpacing = 0.2.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BottomActions(
+    pauseItem: XServerDrawerItem,
+    exitItem: XServerDrawerItem,
+    onClick: (XServerDrawerItem) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = (10f * paneScale).dp, vertical = (8f * paneScale).dp),
+        horizontalArrangement = Arrangement.spacedBy((8f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BottomActionButton(
+            item = pauseItem,
+            label = pauseItem.title,
+            isExit = false,
+            modifier = Modifier.weight(1f),
+            onClick = { onClick(pauseItem) },
+        )
+        BottomActionButton(
+            item = exitItem,
+            label = exitItem.title,
+            isExit = true,
+            modifier = Modifier.weight(1f),
+            onClick = { onClick(exitItem) },
+        )
+    }
+}
+
+@Composable
+private fun BottomActionButton(
+    item: XServerDrawerItem,
+    label: String,
+    isExit: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+
+    val bgColor by animateColorAsState(
+        targetValue =
+            when {
+                isExit && pressed -> TileExitPressed
+                isExit -> TileExitResting
+                pressed -> PaneInnerPressed
+                else -> PaneInnerResting
+            },
+        animationSpec = tween(120),
+        label = "bottomActionBg_${item.itemId}",
+    )
+    val borderColor =
+        when {
+            isExit -> GlassExitTint.copy(alpha = 0.34f)
+            item.active -> ActiveCardBorder
+            else -> RestingCardBorder
+        }
+    val tint =
+        when {
+            isExit -> GlassExitTint
+            item.active -> DrawerActiveAccent
+            else -> DrawerTextPrimary
+        }
+
+    val cornerRadius = (14f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    Row(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(bgColor)
+                .border(1.dp, borderColor, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = (12f * paneScale).dp, vertical = (10f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = item.title,
+            tint = tint,
+            modifier = Modifier.size((18f * paneScale).dp),
+        )
+        Spacer(Modifier.width((8f * paneScale).dp))
+        Text(
+            text = label,
+            color = tint,
+            fontSize = (13f * paneScale).sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ThinDivider() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(BottomDividerColor),
+    )
+}

@@ -13,5 +13,6 @@
         <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_logs" android:title="@string/logs" />
         <item android:icon="@drawable/icon_help" android:id="@+id/menu_item_touchpad_help" android:title="@string/touchpad_help" />
         <item android:icon="@drawable/icon_exit" android:id="@+id/menu_item_exit" android:title="@string/exit" />
+        <item android:id="@+id/menu_item_pause" android:title="@string/session_drawer_pause" />
     </group>
 </menu>

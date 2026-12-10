@@ -26,10 +26,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.GravityCompat;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.drawerlayout.widget.DrawerLayout;
 import com.winlator.core.MmkvPreferences;
 
-import com.google.android.material.navigation.NavigationView;
 import com.winlator.alsaserver.ALSAClient;
 import com.winlator.container.AudioDrivers;
 import com.winlator.container.Container;
@@ -97,6 +97,8 @@ import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
+import com.winlator.ui.XServerDrawerMenuKt;
+import com.winlator.ui.XServerDrawerRevealController;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -107,12 +109,14 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.concurrent.Executors;
 
-public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class XServerDisplayActivity extends AppCompatActivity {
     private XServerView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
     private XEnvironment environment;
     private DrawerLayout drawerLayout;
+    private ComposeView drawerComposeView;
+    private XServerDrawerRevealController drawerRevealController;
     private Container container;
     private XServer xServer;
     private InputControlsManager inputControlsManager;
@@ -168,13 +172,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         pausedOverlay.setOnClickListener((v) -> resumeSession());
         resumeOrb = findViewById(R.id.ResumeOrb);
 
-        NavigationView navigationView = findViewById(R.id.NavigationView);
+        drawerComposeView = findViewById(R.id.DrawerComposeView);
         ProcessHelper.removeAllDebugCallbacks();
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        Menu menu = navigationView.getMenu();
-        menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
-        navigationView.setNavigationItemSelectedListener(this);
+        drawerRevealController = XServerDrawerMenuKt.setupXServerDrawerComposeView(
+            drawerComposeView,
+            enableLogs,
+            this::handleDrawerAction
+        );
+        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(View drawerView) {
+                if (drawerRevealController != null) drawerRevealController.onDrawerOpened();
+            }
+
+            @Override
+            public void onDrawerClosed(View drawerView) {
+                if (drawerRevealController != null) drawerRevealController.onDrawerClosed();
+            }
+        });
 
         rootFS = RootFS.find(this);
 
@@ -354,6 +371,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
     }
 
+    private void pauseSession() {
+        if (environment == null || sessionSuspended) return;
+        sessionSuspended = true;
+        environment.onPause();
+        xServerView.onPause();
+        showPausedOverlay();
+    }
+
     private void resumeSession() {
         sessionSuspended = false;
         if (environment != null) environment.onResume();
@@ -421,10 +446,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
     }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+    private void handleDrawerAction(int itemId) {
         final GLRenderer renderer = xServerView.getRenderer();
-        switch (item.getItemId()) {
+        switch (itemId) {
             case R.id.menu_item_keyboard:
                 AppUtils.showKeyboard(this);
                 drawerLayout.closeDrawers();
@@ -480,11 +504,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
                 break;
+            case R.id.menu_item_pause:
+                pauseSession();
+                drawerLayout.closeDrawers();
+                break;
             case R.id.menu_item_exit:
                 exit();
                 break;
         }
-        return true;
     }
 
     public SharedPreferences getPreferences() {

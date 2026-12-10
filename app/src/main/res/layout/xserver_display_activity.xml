@@ -41,14 +41,10 @@
         </FrameLayout>
     </FrameLayout>
 
-    <com.google.android.material.navigation.NavigationView
-        android:layout_width="wrap_content"
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/DrawerComposeView"
+        android:layout_width="306dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:id="@+id/NavigationView"
-        app:headerLayout="@layout/main_menu_header"
-        app:itemIconTint="?attr/colorAccent"
-        app:itemTextColor="?attr/colorPrimaryText"
-        android:background="?attr/colorSecondarySurface"
-        app:menu="@menu/xserver_menu"/>
+        android:focusable="true" />
 </androidx.drawerlayout.widget.DrawerLayout>
