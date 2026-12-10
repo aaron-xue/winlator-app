@@ -244,6 +244,40 @@ public abstract class WineUtils {
         }
     }
 
+    public static void setJoystickRegistryKeys(Container container, boolean dinputEnabled, boolean exclusiveXInput) {
+        File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
+        String value = dinputEnabled ? "override" : "disabled";
+        try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
+            for (int i = 0; i < 4; i++) {
+                if (exclusiveXInput) {
+                    registryEditor.setStringValue("Software\\Wine\\DirectInput\\Joysticks", "Generic HID Gamepad " + i, value);
+                    registryEditor.setStringValue("Software\\Wine\\DirectInput\\Joysticks", "ric HID Gamepad " + i, value);
+                }
+                else {
+                    registryEditor.removeValue("Software\\Wine\\DirectInput\\Joysticks", "Generic HID Gamepad " + i);
+                    registryEditor.removeValue("Software\\Wine\\DirectInput\\Joysticks", "ric HID Gamepad " + i);
+                }
+            }
+        }
+    }
+
+    public static void ensureWinebusConfig(Container container) {
+        File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");
+        if (!systemRegFile.exists()) return;
+
+        try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
+            registryEditor.removeKey("System\\ControlSet001\\Enum\\WINEBUS\\VID_845E&PID_0001", true);
+            registryEditor.removeKey("System\\CurrentControlSet\\Enum\\WINEBUS\\VID_845E&PID_0001", true);
+
+            String winebusParamsKey = "System\\CurrentControlSet\\Services\\winebus\\Parameters";
+            registryEditor.setDwordValue(winebusParamsKey, "DisableHidraw", 1);
+            registryEditor.setDwordValue(winebusParamsKey, "DisableInput", 0);
+            String winebusParamsKey2 = "System\\ControlSet001\\Services\\winebus\\Parameters";
+            registryEditor.setDwordValue(winebusParamsKey2, "DisableHidraw", 1);
+            registryEditor.setDwordValue(winebusParamsKey2, "DisableInput", 0);
+        }
+    }
+
     public static String unixToDOSPath(String unixPath, Container container) {
         String dosPath = "";
         String driveLetter = "";

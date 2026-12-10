@@ -77,6 +77,7 @@ import com.winlator.widget.MagnifierView;
 import com.winlator.widget.ResumeOrbView;
 import com.winlator.widget.TouchpadView;
 import com.winlator.widget.XServerView;
+import com.winlator.winhandler.GamepadHandler;
 import com.winlator.winhandler.TaskManagerDialog;
 import com.winlator.winhandler.WinHandler;
 import com.winlator.xconnector.UnixSocketConfig;
@@ -141,6 +142,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private KeyValueSet audioDriverConfig;
     private String wincomponents;
     private WineInfo wineInfo;
+    private byte dinputMapperType = GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT;
     private final EnvVars envVars = new EnvVars();
     private EnvVars overrideEnvVars;
     private ClipboardManager clipboardManager;
@@ -488,8 +490,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 audioDriverConfig = new KeyValueSet(shortcut.getExtra("audioDriverConfig", container.getAudioDriverConfig()));
                 screenInfo = resolveScreenInfo(shortcut.getExtra("screenSize", container.getScreenSize()));
 
-                String dinputMapperType = shortcut.getExtra("dinputMapperType");
-                if (!dinputMapperType.isEmpty()) winHandler.gamepadHandler.setDInputMapperType(Byte.parseByte(dinputMapperType));
+                String dinputMapperTypeValue = shortcut.getExtra("dinputMapperType");
+                if (!dinputMapperTypeValue.isEmpty()) dinputMapperType = Byte.parseByte(dinputMapperTypeValue);
+                winHandler.gamepadHandler.setDInputMapperType(dinputMapperType);
 
                 win32AppWorkarounds.applyStartupWorkarounds(!shortcut.wmClass.isEmpty() ? shortcut.wmClass : shortcut.path);
             }
@@ -502,6 +505,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
             this.dxwrapperConfig = DXWrappers.parseConfigs(dxwrapper, dxwrapperConfig);
+
+            boolean dinputEnabled = dinputMapperType == GamepadHandler.DINPUT_MAPPER_TYPE_STANDARD;
+            boolean exclusiveXInput = shortcut != null || getIntent().hasExtra("exec_path");
+            WineUtils.setJoystickRegistryKeys(container, dinputEnabled, exclusiveXInput);
+            if (exclusiveXInput) WineUtils.ensureWinebusConfig(container);
         }
 
         containerLaunchDialog.show(

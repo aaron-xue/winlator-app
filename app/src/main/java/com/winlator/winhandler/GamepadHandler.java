@@ -40,6 +40,7 @@ public class GamepadHandler {
     private final ArrayList<ExternalController> connectedControllers = new ArrayList<>(GAMEPAD_MAX_COUNT);
     private GamepadPlayerConfig[] gamepadPlayerConfigs;
     private short[] gamepadModelIds;
+    private String gamepadModelName;
     private final AtomicBoolean sendingState = new AtomicBoolean();
 
     public static class GamepadModel {
@@ -85,8 +86,17 @@ public class GamepadHandler {
                     (short)Integer.parseInt(gamepadModel.substring(4, 8), 16),
                     (short)Integer.parseInt(gamepadModel.substring(13, 17), 16),
                 };
+                for (GamepadModel model : loadGamepadModels(winHandler.activity)) {
+                    if (gamepadModel.equals(model.identifier())) {
+                        gamepadModelName = model.name;
+                        break;
+                    }
+                }
             }
-            else gamepadModelIds = new short[0];
+            else {
+                gamepadModelIds = new short[]{0x045E, 0x028E};
+                gamepadModelName = "Xbox 360 Controller";
+            }
         }
 
         ControlsProfile profile = winHandler.activity.getInputControlsView().getProfile();
@@ -176,7 +186,7 @@ public class GamepadHandler {
                         buffer.putShort(gamepadSlots[i].getProductId());
                     }
 
-                    String name = gamepadSlots[i].getName();
+                    String name = gamepadModelName != null ? gamepadModelName : gamepadSlots[i].getName();
                     byte[] bytes = name.getBytes();
                     byte nameLength = (byte)Math.min((byte)bytes.length, 48);
                     buffer.put(nameLength);
