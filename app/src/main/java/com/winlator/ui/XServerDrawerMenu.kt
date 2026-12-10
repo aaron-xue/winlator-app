@@ -40,16 +40,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +78,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -94,8 +101,20 @@ fun interface XServerDrawerActionListener {
     fun onActionSelected(itemId: Int)
 }
 
+abstract class XServerDrawerInputControlsHandler {
+    open fun getProfiles(): List<String> = emptyList()
+    open fun getSelectedProfileIndex(): Int = 0
+    open fun isRelativeMouseMovement(): Boolean = false
+    open fun isShowTouchscreenControls(): Boolean = false
+    open fun onProfileSelected(index: Int) {}
+    open fun onRelativeMouseMovementChanged(enabled: Boolean) {}
+    open fun onShowTouchscreenControlsChanged(enabled: Boolean) {}
+    open fun onSettingsClick() {}
+}
+
 class XServerDrawerRevealController {
     internal val revealed = mutableStateOf(false)
+    internal val inputControlsRefreshToken = mutableStateOf(0)
 
     fun onDrawerOpened() {
         revealed.value = true
@@ -104,12 +123,17 @@ class XServerDrawerRevealController {
     fun onDrawerClosed() {
         revealed.value = false
     }
+
+    fun notifyInputControlsChanged() {
+        inputControlsRefreshToken.value++
+    }
 }
 
 fun setupXServerDrawerComposeView(
     composeView: ComposeView,
     showLogs: Boolean,
     listener: XServerDrawerActionListener,
+    inputControlsHandler: XServerDrawerInputControlsHandler,
 ): XServerDrawerRevealController {
     val controller = XServerDrawerRevealController()
     val context: Context = composeView.context
@@ -150,6 +174,8 @@ fun setupXServerDrawerComposeView(
                 exitItem = exitItem,
                 revealed = controller.revealed.value,
                 listener = listener,
+                inputControlsHandler = inputControlsHandler,
+                inputControlsRefreshToken = controller.inputControlsRefreshToken.value,
             )
         }
     }
@@ -200,9 +226,28 @@ private fun XServerDrawerContent(
     exitItem: XServerDrawerItem,
     revealed: Boolean,
     listener: XServerDrawerActionListener,
+    inputControlsHandler: XServerDrawerInputControlsHandler,
+    inputControlsRefreshToken: Int,
 ) {
     val cardsRevealed = remember { mutableStateOf(false) }
     LaunchedEffect(revealed) { cardsRevealed.value = revealed }
+
+    val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
+    var openPane by remember { mutableStateOf("menu") }
+
+    var inputProfiles by remember { mutableStateOf(listOf<String>()) }
+    var inputSelectedIndex by remember { mutableStateOf(0) }
+    var inputRelativeMouse by remember { mutableStateOf(false) }
+    var inputShowTouch by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openPane, inputControlsRefreshToken) {
+        if (openPane == inputControlsKey) {
+            inputProfiles = inputControlsHandler.getProfiles()
+            inputSelectedIndex = inputControlsHandler.getSelectedProfileIndex()
+            inputRelativeMouse = inputControlsHandler.isRelativeMouseMovement()
+            inputShowTouch = inputControlsHandler.isShowTouchscreenControls()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -228,25 +273,56 @@ private fun XServerDrawerContent(
                         TopRail(
                             mainMenuTitle = mainMenuTitle,
                             railItems = railItems,
-                            onMenuClick = {},
+                            selectedKey = openPane,
+                            onMenuClick = { openPane = "menu" },
                             onTabClick = { item ->
-                                listener.onActionSelected(item.itemId)
+                                if (item.itemId == R.id.menu_item_input_controls) {
+                                    openPane = inputControlsKey
+                                } else {
+                                    listener.onActionSelected(item.itemId)
+                                }
                             },
                         )
 
                         ThinDivider()
 
-                        ActionCardGrid(
-                            cardItems = cardItems,
-                            cardsRevealed = cardsRevealed.value,
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                            onClick = { item ->
-                                listener.onActionSelected(item.itemId)
-                            },
-                        )
+                        if (openPane == inputControlsKey) {
+                            InputControlsPaneContent(
+                                profiles = inputProfiles,
+                                selectedProfileIndex = inputSelectedIndex,
+                                relativeMouseMovement = inputRelativeMouse,
+                                showTouchscreenControls = inputShowTouch,
+                                onProfileSelected = { index ->
+                                    inputSelectedIndex = index
+                                    inputControlsHandler.onProfileSelected(index)
+                                },
+                                onRelativeMouseMovementChanged = { enabled ->
+                                    inputRelativeMouse = enabled
+                                    inputControlsHandler.onRelativeMouseMovementChanged(enabled)
+                                },
+                                onShowTouchscreenControlsChanged = { enabled ->
+                                    inputShowTouch = enabled
+                                    inputControlsHandler.onShowTouchscreenControlsChanged(enabled)
+                                },
+                                onSettingsClick = { inputControlsHandler.onSettingsClick() },
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                            )
+                        } else {
+                            ActionCardGrid(
+                                cardItems = cardItems,
+                                cardsRevealed = cardsRevealed.value,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                onClick = { item ->
+                                    listener.onActionSelected(item.itemId)
+                                },
+                            )
+                        }
 
                         ThinDivider()
 
@@ -270,6 +346,7 @@ private data class RailTileBounds(val offsetX: Float, val width: Float, val heig
 private fun TopRail(
     mainMenuTitle: String,
     railItems: List<XServerDrawerItem>,
+    selectedKey: String,
     onMenuClick: () -> Unit,
     onTabClick: (XServerDrawerItem) -> Unit,
 ) {
@@ -279,8 +356,6 @@ private fun TopRail(
     val tileBounds = remember { mutableStateMapOf<String, RailTileBounds>() }
     val railScroll = rememberScrollState()
 
-    // The main menu is the always-selected tab in this single-level drawer.
-    val selectedKey = "menu"
     val selectedBounds = tileBounds[selectedKey]
 
     val indicatorAnimSpec = tween<Dp>(durationMillis = 240, easing = FastOutSlowInEasing)
@@ -345,7 +420,7 @@ private fun TopRail(
                 icon = Icons.Outlined.Apps,
                 label = mainMenuTitle,
                 active = false,
-                selected = true,
+                selected = selectedKey == "menu",
                 onClick = onMenuClick,
                 tileKey = "menu",
                 onBoundsChanged = { tileBounds["menu"] = it },
@@ -355,7 +430,7 @@ private fun TopRail(
                     icon = item.icon,
                     label = item.title,
                     active = item.active,
-                    selected = false,
+                    selected = selectedKey == item.itemId.toString(),
                     onClick = { onTabClick(item) },
                     tileKey = item.itemId.toString(),
                     onBoundsChanged = { tileBounds[item.itemId.toString()] = it },
@@ -752,4 +827,178 @@ private fun ThinDivider() {
                 .height(1.dp)
                 .background(BottomDividerColor),
     )
+}
+
+@Composable
+private fun InputControlsPaneContent(
+    profiles: List<String>,
+    selectedProfileIndex: Int,
+    relativeMouseMovement: Boolean,
+    showTouchscreenControls: Boolean,
+    onProfileSelected: (Int) -> Unit,
+    onRelativeMouseMovementChanged: (Boolean) -> Unit,
+    onShowTouchscreenControlsChanged: (Boolean) -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = (10f * paneScale).dp, vertical = (10f * paneScale).dp),
+        verticalArrangement = Arrangement.spacedBy((10f * paneScale).dp),
+    ) {
+        InputControlsProfileRow(
+            profiles = profiles,
+            selectedIndex = selectedProfileIndex,
+            onProfileSelected = onProfileSelected,
+            onSettingsClick = onSettingsClick,
+        )
+        InputControlsToggleRow(
+            label = context.getString(R.string.show_touchscreen_controls),
+            checked = showTouchscreenControls,
+            onCheckedChange = onShowTouchscreenControlsChanged,
+        )
+        InputControlsToggleRow(
+            label = context.getString(R.string.relative_mouse_movement),
+            checked = relativeMouseMovement,
+            onCheckedChange = onRelativeMouseMovementChanged,
+        )
+    }
+}
+
+@Composable
+private fun InputControlsProfileRow(
+    profiles: List<String>,
+    selectedIndex: Int,
+    onProfileSelected: (Int) -> Unit,
+    onSettingsClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    var expanded by remember { mutableStateOf(false) }
+    val selectedText = profiles.getOrElse(selectedIndex) { "" }
+
+    val cornerRadius = (14f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) PaneInnerPressed else PaneInnerResting,
+        animationSpec = tween(140),
+        label = "inputControlsProfileBg",
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy((8f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(bgColor)
+                        .border(1.dp, RestingCardBorder, shape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                        ) { expanded = true }
+                        .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = selectedText,
+                    color = DrawerTextPrimary,
+                    fontSize = (14f * paneScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ArrowDropDown,
+                    contentDescription = null,
+                    tint = DrawerTextSecondary,
+                    modifier = Modifier.size((22f * paneScale).dp),
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                profiles.forEachIndexed { index, name ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = {
+                            onProfileSelected(index)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .size((44f * paneScale).dp)
+                    .clip(shape)
+                    .background(PaneInnerResting)
+                    .border(1.dp, RestingCardBorder, shape)
+                    .clickable(onClick = onSettingsClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                tint = DrawerTextPrimary,
+                modifier = Modifier.size((20f * paneScale).dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InputControlsToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val cornerRadius = (12f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(PaneInnerResting)
+                .border(1.dp, RestingCardBorder, shape)
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = (12f * paneScale).dp, vertical = (3f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = DrawerTextPrimary,
+            fontSize = (13f * paneScale).sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors =
+                CheckboxDefaults.colors(
+                    checkedColor = DrawerAccent,
+                    uncheckedColor = DrawerTextSecondary,
+                ),
+        )
+    }
 }

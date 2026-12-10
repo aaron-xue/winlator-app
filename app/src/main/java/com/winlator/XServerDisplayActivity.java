@@ -17,10 +17,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.PathInterpolator;
-import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
 import android.widget.FrameLayout;
-import android.widget.Spinner;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -97,6 +94,7 @@ import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
+import com.winlator.ui.XServerDrawerInputControlsHandler;
 import com.winlator.ui.XServerDrawerMenuKt;
 import com.winlator.ui.XServerDrawerRevealController;
 
@@ -107,6 +105,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity {
@@ -179,7 +178,62 @@ public class XServerDisplayActivity extends AppCompatActivity {
         drawerRevealController = XServerDrawerMenuKt.setupXServerDrawerComposeView(
             drawerComposeView,
             enableLogs,
-            this::handleDrawerAction
+            this::handleDrawerAction,
+            new XServerDrawerInputControlsHandler() {
+                @Override
+                public List<String> getProfiles() {
+                    ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+                    ArrayList<String> profileItems = new ArrayList<>();
+                    profileItems.add("-- " + getString(R.string.disabled) + " --");
+                    for (ControlsProfile profile : profiles) profileItems.add(profile.getName());
+                    return profileItems;
+                }
+
+                @Override
+                public int getSelectedProfileIndex() {
+                    ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+                    ControlsProfile currentProfile = inputControlsView.getProfile();
+                    int selectedPosition = 0;
+                    for (int i = 0; i < profiles.size(); i++) {
+                        if (profiles.get(i) == currentProfile) {
+                            selectedPosition = i + 1;
+                            break;
+                        }
+                    }
+                    return selectedPosition;
+                }
+
+                @Override
+                public boolean isRelativeMouseMovement() {
+                    return xServer.isRelativeMouseMovement();
+                }
+
+                @Override
+                public boolean isShowTouchscreenControls() {
+                    return inputControlsView.isShowTouchscreenControls();
+                }
+
+                @Override
+                public void onProfileSelected(int index) {
+                    if (index > 0) showInputControls(inputControlsManager.getProfiles().get(index - 1));
+                    else hideInputControls();
+                }
+
+                @Override
+                public void onRelativeMouseMovementChanged(boolean enabled) {
+                    xServer.setRelativeMouseMovement(enabled);
+                }
+
+                @Override
+                public void onShowTouchscreenControlsChanged(boolean enabled) {
+                    inputControlsView.setShowTouchscreenControls(enabled);
+                }
+
+                @Override
+                public void onSettingsClick() {
+                    openInputControlsSettings();
+                }
+            }
         );
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
@@ -453,10 +507,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 AppUtils.showKeyboard(this);
                 drawerLayout.closeDrawers();
                 break;
-            case R.id.menu_item_input_controls:
-                showInputControlsDialog();
-                drawerLayout.closeDrawers();
-                break;
             case R.id.menu_item_toggle_fullscreen:
                 renderer.toggleFullscreen();
                 drawerLayout.closeDrawers();
@@ -722,58 +772,25 @@ public class XServerDisplayActivity extends AppCompatActivity {
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
     }
 
-    private void showInputControlsDialog() {
-        final ContentDialog dialog = new ContentDialog(this, R.layout.input_controls_dialog);
-        dialog.setTitle(R.string.input_controls);
-        dialog.setIcon(R.drawable.icon_input_controls);
-
-        final Spinner sProfile = dialog.findViewById(R.id.SProfile);
-        Runnable loadProfileSpinner = () -> {
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
-            ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
-            profileItems.add("-- "+getString(R.string.disabled)+" --");
-            for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (profile == inputControlsView.getProfile()) selectedPosition = i + 1;
-                profileItems.add(profile.getName());
+    private void openInputControlsSettings() {
+        ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+        ControlsProfile currentProfile = inputControlsView.getProfile();
+        int selectedProfileId = 0;
+        for (int i = 0; i < profiles.size(); i++) {
+            if (profiles.get(i) == currentProfile) {
+                selectedProfileId = profiles.get(i).id;
+                break;
             }
-
-            sProfile.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, profileItems));
-            sProfile.setSelection(selectedPosition);
+        }
+        Intent intent = new Intent(this, SettingsActivity.class);
+        intent.putExtra("edit_input_controls", true);
+        intent.putExtra("selected_profile_id", selectedProfileId);
+        editInputControlsCallback = () -> {
+            hideInputControls();
+            inputControlsManager.loadProfiles(true);
+            if (drawerRevealController != null) drawerRevealController.notifyInputControlsChanged();
         };
-        loadProfileSpinner.run();
-
-        final CheckBox cbRelativeMouseMovement = dialog.findViewById(R.id.CBRelativeMouseMovement);
-        cbRelativeMouseMovement.setChecked(xServer.isRelativeMouseMovement());
-
-        final CheckBox cbShowTouchscreenControls = dialog.findViewById(R.id.CBShowTouchscreenControls);
-        cbShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
-
-        dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
-            int position = sProfile.getSelectedItemPosition();
-            Intent intent = new Intent(this, SettingsActivity.class);
-            intent.putExtra("edit_input_controls", true);
-            intent.putExtra("selected_profile_id", position > 0 ? inputControlsManager.getProfiles().get(position - 1).id : 0);
-            editInputControlsCallback = () -> {
-                hideInputControls();
-                inputControlsManager.loadProfiles(true);
-                loadProfileSpinner.run();
-            };
-            startActivityForResult(intent, MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE);
-        });
-
-        dialog.setOnConfirmCallback(() -> {
-            xServer.setRelativeMouseMovement(cbRelativeMouseMovement.isChecked());
-            inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
-            int position = sProfile.getSelectedItemPosition();
-            if (position > 0) {
-                showInputControls(inputControlsManager.getProfiles().get(position - 1));
-            }
-            else hideInputControls();
-        });
-
-        dialog.show();
+        startActivityForResult(intent, MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE);
     }
 
     private void showInputControls(ControlsProfile profile) {
