@@ -290,6 +290,11 @@ class ContainerSettingsComposeDialog(
             )
         }
 
+        // SDL2 compatibility
+        var sdl2CompatEnabled by remember {
+            mutableStateOf(if (isEditMode) currentContainer?.getExtra("sdl2Compat", "0") == "1" else false)
+        }
+
         // Startup selection
         var startupSelectionPosition by remember {
             mutableStateOf(
@@ -506,6 +511,7 @@ class ContainerSettingsComposeDialog(
                 c.putExtra("frameGeneration", frameGeneration)
                 c.putExtra("frameGenerationMultiplier", frameGenerationMultiplier)
                 c.putExtra("frameGenerationFlowScale", frameGenerationFlowScale)
+                c.putExtra("sdl2Compat", if (sdl2CompatEnabled) "1" else "0")
                 c.saveData()
 
                 saveWineRegistryKeys(c)
@@ -538,6 +544,7 @@ class ContainerSettingsComposeDialog(
                 extraData.put("frameGeneration", frameGeneration)
                 extraData.put("frameGenerationMultiplier", frameGenerationMultiplier)
                 extraData.put("frameGenerationFlowScale", frameGenerationFlowScale)
+                extraData.put("sdl2Compat", if (sdl2CompatEnabled) "1" else "0")
                 data.put("extraData", extraData)
 
                 if (wineInfos.size > 1) {
@@ -731,6 +738,18 @@ class ContainerSettingsComposeDialog(
                                         onSelected = { frameGenerationFlowScalePosition = it },
                                         enabled = frameGenerationEnabled,
                                     )
+
+                                    SectionTitle(context.getString(R.string.sdl2_compat))
+
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { sdl2CompatEnabled = !sdl2CompatEnabled },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = sdl2CompatEnabled, onCheckedChange = { sdl2CompatEnabled = it })
+                                        Text(context.getString(R.string.sdl2_compat_enable), style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                                 1 -> WineConfigurationTab(
                                     light = desktopThemeLight,

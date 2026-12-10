@@ -845,6 +845,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             envVars.putAll(container.getEnvVars());
             if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));
+            String sdl2Compat = shortcut != null ? shortcut.getExtra("sdl2Compat", container.getExtra("sdl2Compat", "0")) : container.getExtra("sdl2Compat", "0");
+            if (sdl2Compat.equals("1")) envVars.putAll(Container.SDL2_COMPAT_ENV_VARS);
             if (!envVars.has("WINEESYNC")) envVars.put("WINEESYNC", "1");
 
             guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());

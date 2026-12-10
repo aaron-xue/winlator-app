@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class WinHandler {
     private static final short SERVER_PORT = 7947;
     private static final short CLIENT_PORT = 7946;
+    private static final short WINLATOR_BUS_PORT = 7949;
     private DatagramSocket socket;
     protected final ByteBuffer sendData = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN);
     protected final ByteBuffer receiveData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
@@ -314,6 +315,8 @@ public class WinHandler {
         switch (requestCode) {
             case RequestCodes.INIT: {
                 initReceived = true;
+
+                gamepadHandler.handleGetGamepadRequest(WINLATOR_BUS_PORT);
 
                 synchronized (actions) {
                     actions.notify();

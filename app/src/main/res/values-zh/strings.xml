@@ -243,6 +243,8 @@
     <string name="frame_generation_flow_high">高</string>
     <string name="frame_generation_flow_ultra">极高</string>
     <string name="frame_generation_unavailable">需要兼容的 GPU 和内置的 Lossless Scaling 着色器。</string>
+    <string name="sdl2_compat">SDL2 兼容性</string>
+    <string name="sdl2_compat_enable">启用 SDL2 兼容性（强制 SDL2 游戏使用 XInput 手柄）</string>
     <string name="open_directory">打开目录</string>
     <string name="locations">位置</string>
     <string name="downloads">下载</string>
