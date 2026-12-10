@@ -19,7 +19,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.MainActivity;
 import com.winlator.R;
@@ -62,7 +62,7 @@ public class ForegroundService extends Service {
     // ── Container / game session lifecycle ──────────────────────────────────────────────
     public static void startSession(Context ctx) {
         if (ctx == null) return;
-        prefs = PreferenceManager.getDefaultSharedPreferences(ctx.getApplicationContext());
+        prefs = MmkvPreferences.getDefault();
         if (prefs != null) {
             if (!prefs.getBoolean("enable_background_protection", false)) {
                 Log.i(TAG, "startSession called with background protection disabled; ignoring");

@@ -12,7 +12,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.Nullable;
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.MainActivity;
 import com.winlator.R;
@@ -61,7 +61,7 @@ public class LogView extends View {
     public LogView(Context context, @Nullable AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
 
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         String logPath = preferences.getString("log_file", getLogFile().getPath());
         boolean saveToFile = preferences.getBoolean("save_logs_to_file", false);
 

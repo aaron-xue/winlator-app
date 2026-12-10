@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.box64.Box64EditPresetDialog
 import com.winlator.box64.Box64Preset
 import com.winlator.box64.Box64PresetManager
@@ -108,8 +108,9 @@ class SettingsFragment : Fragment() {
         private const val INSTALLABLE_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s"
 
         @JvmStatic
+        @Suppress("UNUSED_PARAMETER")
         fun resetPreferenceVersions(activity: AppCompatActivity) {
-            val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
+            val preferences = MmkvPreferences.getDefault()
             preferences.edit()
                 .putString("box64_version", DefaultVersion.BOX64)
                 .remove("current_box64_version")
@@ -206,7 +207,7 @@ class SettingsFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
-        preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", APP_THEME_DARK.toInt()) != APP_THEME_LIGHT.toInt()
 
         cursorSpeed = preferences.getFloat("cursor_speed", 1.0f) * 100

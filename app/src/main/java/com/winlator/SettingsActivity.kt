@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentManager
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.AboutDialog
 import com.winlator.core.AppUtils
@@ -34,7 +34,7 @@ class SettingsActivity : BaseActivity() {
             selectedProfileId = intent.getIntExtra("selected_profile_id", 0)
         }
 
-        val preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        val preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         setContent {

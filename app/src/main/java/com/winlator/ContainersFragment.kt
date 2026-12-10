@@ -11,7 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.ContentDialog
@@ -41,7 +41,7 @@ class ContainersFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
-        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        val preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         return ComposeView(context).apply {

@@ -6,7 +6,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Spinner;
 import android.widget.SpinnerAdapter;
 
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.R;
 import com.winlator.core.EnvVars;
@@ -98,7 +98,7 @@ public abstract class Box64PresetManager {
     }
 
     private static Iterable<String[]> customPresetsIterator(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         final String customPresetsStr = preferences.getString("box64_custom_presets", "");
         final String[] customPresets = customPresetsStr.split(",");
         final int[] index = {0};
@@ -125,7 +125,7 @@ public abstract class Box64PresetManager {
 
     public static void editPreset(Context context, String id, String name, EnvVars envVars) {
         final String key = "box64_custom_presets";
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         String customPresetsStr = preferences.getString(key, "");
 
         if (id != null) {
@@ -175,7 +175,7 @@ public abstract class Box64PresetManager {
 
     public static void removePreset(Context context, String id) {
         final String key = "box64_custom_presets";
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         String oldCustomPresetsStr = preferences.getString(key, "");
         String newCustomPresetsStr = "";
 

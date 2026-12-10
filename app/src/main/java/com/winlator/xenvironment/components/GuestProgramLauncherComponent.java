@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
 
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.box64.Box64Preset;
 import com.winlator.box64.Box64PresetManager;
@@ -117,7 +117,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     private void extractBox64File() {
         Context context = environment.getContext();
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         String box64Version = preferences.getString("box64_version", DefaultVersion.BOX64);
         String currentBox64Version = preferences.getString("current_box64_version", "");
 
@@ -136,7 +136,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private void addBox64EnvVars(EnvVars envVars) {
         Context context = environment.getContext();
         RootFS rootFS = environment.getRootFS();
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         int box64Logs = preferences.getInt("box64_logs", 0);
         boolean saveToFile = preferences.getBoolean("save_logs_to_file", false);
 

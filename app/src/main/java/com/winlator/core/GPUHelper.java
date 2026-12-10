@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.opengl.EGL14;
 
 import androidx.collection.ArrayMap;
-import androidx.preference.PreferenceManager;
 
 import java.util.Locale;
 import java.util.Objects;
@@ -75,7 +74,7 @@ public abstract class GPUHelper {
             gpuInfo.put("vendor", gpuVendor);
             gpuInfo.put("version", gpuVersion);
 
-            final SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+            final SharedPreferences preferences = MmkvPreferences.getDefault();
             preferences.edit()
                 .putString("gpu_renderer", gpuRenderer)
                 .putString("gpu_vendor", gpuVendor)
@@ -97,7 +96,7 @@ public abstract class GPUHelper {
     }
 
     public static String glGetRenderer(Context context) {
-        final SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        final SharedPreferences preferences = MmkvPreferences.getDefault();
         String value = preferences.getString("gpu_renderer", "");
         if (!value.isEmpty()) return value;
 
@@ -106,7 +105,7 @@ public abstract class GPUHelper {
     }
 
     public static String glGetVendor(Context context) {
-        final SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        final SharedPreferences preferences = MmkvPreferences.getDefault();
         String value = preferences.getString("gpu_vendor", "");
         if (!value.isEmpty()) return value;
 
@@ -115,7 +114,7 @@ public abstract class GPUHelper {
     }
 
     public static String glGetVersion(Context context) {
-        final SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        final SharedPreferences preferences = MmkvPreferences.getDefault();
         String value = preferences.getString("gpu_version", "");
         if (!value.isEmpty()) return value;
 

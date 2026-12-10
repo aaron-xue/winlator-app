@@ -77,7 +77,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.preference.PreferenceManager
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.R
@@ -127,7 +126,7 @@ class ContainerSettingsComposeDialog(
 
         container = if (containerId > 0) manager.getContainerById(containerId) else null
 
-        val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
+        val preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         val d = Dialog(activity, R.style.ContentDialog)
@@ -775,7 +774,7 @@ class ContainerSettingsComposeDialog(
     }
 
     private fun Context.preferencesBox64Preset(): String =
-        PreferenceManager.getDefaultSharedPreferences(this).getString("box64_preset", Box64Preset.DEFAULT) ?: Box64Preset.DEFAULT
+        MmkvPreferences.getDefault().getString("box64_preset", Box64Preset.DEFAULT) ?: Box64Preset.DEFAULT
 }
 
 private data class WineConfig(val fontPosition: Int, val dpi: Int, val mouseWarpPosition: Int)

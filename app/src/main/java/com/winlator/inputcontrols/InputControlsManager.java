@@ -7,7 +7,7 @@ import android.media.MediaScannerConnection;
 import android.os.Environment;
 import android.util.JsonReader;
 
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.core.AppUtils;
 import com.winlator.core.FileUtils;
@@ -57,7 +57,7 @@ public class InputControlsManager {
             return;
         }
 
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
 
         int newVersion = AppUtils.getVersionCode(context);
         int oldVersion = preferences.getInt("inputcontrols_app_version", 0);

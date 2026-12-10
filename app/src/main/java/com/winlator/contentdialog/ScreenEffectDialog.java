@@ -8,7 +8,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.Spinner;
 
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.R;
 import com.winlator.XServerDisplayActivity;
@@ -39,7 +39,7 @@ public class ScreenEffectDialog extends ContentDialog {
         setTitle(R.string.screen_effect);
         setIcon(R.drawable.icon_screen_effect);
 
-        preferences = PreferenceManager.getDefaultSharedPreferences(activity);
+        preferences = MmkvPreferences.getDefault();
 
         GLRenderer renderer = activity.getXServerView().getRenderer();
         ColorEffect currentColorEffect = renderer.effectComposer.getEffect(ColorEffect.class);

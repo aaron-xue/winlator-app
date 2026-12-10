@@ -12,7 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
-import androidx.preference.PreferenceManager;
+import com.winlator.core.MmkvPreferences;
 
 import com.winlator.R;
 import com.winlator.core.Callback;
@@ -43,7 +43,7 @@ public class MagnifierView extends FrameLayout {
     public MagnifierView(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
 
-        preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        preferences = MmkvPreferences.getDefault();
         setLayoutParams(new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         View contentView = LayoutInflater.from(context).inflate(R.layout.magnifier_view, this, false);
 

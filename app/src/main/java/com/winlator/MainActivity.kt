@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.core.AppUtils
 import com.winlator.ui.MainScreen
 import com.winlator.ui.theme.WinlatorTheme
@@ -42,7 +42,7 @@ class MainActivity : BaseActivity() {
         AppUtils.setActivityTheme(this)
         super.onCreate(savedInstanceState)
 
-        preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        preferences = MmkvPreferences.getDefault()
 
         val intent = intent
         forwardToSettings = savedInstanceState == null && shouldOpenSettings(intent)

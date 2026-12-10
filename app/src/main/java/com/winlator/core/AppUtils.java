@@ -31,7 +31,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.preference.PreferenceManager;
 
 import com.google.android.material.tabs.TabLayout;
 import com.winlator.R;
@@ -376,7 +375,7 @@ public abstract class AppUtils {
     }
 
     public static void setActivityTheme(Activity activity) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         int appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK);
         if (appTheme == SettingsFragment.APP_THEME_LIGHT) {
             activity.setTheme(R.style.AppThemeFullscreenLight);

@@ -61,7 +61,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.R
@@ -111,7 +111,7 @@ class ShortcutSettingsDialog(
         val activity = fragment.requireActivity()
         if (dialog != null || activity.isFinishing || activity.isDestroyed) return
 
-        val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
+        val preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         val d = Dialog(activity, R.style.ContentDialog)

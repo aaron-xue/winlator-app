@@ -5,8 +5,6 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.LocaleList;
 
-import androidx.preference.PreferenceManager;
-
 import java.util.Locale;
 
 public class LocaleHelper {
@@ -24,7 +22,7 @@ public class LocaleHelper {
     }
 
     public static Context setSystemLocale(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences preferences = MmkvPreferences.getDefault();
         int index = preferences.getInt("lc_index", -1);
 
         if (index < 0 || index >= supportedLocales.length) return context;

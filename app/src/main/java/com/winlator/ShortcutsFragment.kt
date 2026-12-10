@@ -80,7 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.container.Shortcut
@@ -118,7 +118,7 @@ class ShortcutsFragment : Fragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preloaderDialog = PreloaderDialog(requireActivity())
-        preferences = PreferenceManager.getDefaultSharedPreferences(requireActivity())
+        preferences = MmkvPreferences.getDefault()
         manager = ContainerManager(requireActivity())
     }
 

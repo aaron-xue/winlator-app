@@ -48,7 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
+import com.winlator.core.MmkvPreferences
 import com.winlator.contentdialog.ContentDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
@@ -89,7 +89,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
-        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        val preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         currentProfile = if (selectedProfileId > 0) manager.getProfile(selectedProfileId) else null
