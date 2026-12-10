@@ -1,5 +1,6 @@
 package com.winlator;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.ClipData;
@@ -14,6 +15,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
@@ -72,6 +75,7 @@ import com.winlator.services.ForegroundService;
 import com.winlator.widget.FrameRating;
 import com.winlator.widget.InputControlsView;
 import com.winlator.widget.MagnifierView;
+import com.winlator.widget.ResumeOrbView;
 import com.winlator.widget.TouchpadView;
 import com.winlator.widget.XServerView;
 import com.winlator.winhandler.TaskManagerDialog;
@@ -137,6 +141,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private View pausedOverlay;
+    private ResumeOrbView resumeOrb;
+    private boolean sessionSuspended = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -156,6 +163,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         drawerLayout = findViewById(R.id.DrawerLayout);
         drawerLayout.setOnApplyWindowInsetsListener((view, windowInsets) -> windowInsets.replaceSystemWindowInsets(0, 0, 0, 0));
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+
+        pausedOverlay = findViewById(R.id.FLPausedOverlay);
+        pausedOverlay.setOnClickListener((v) -> resumeSession());
+        resumeOrb = findViewById(R.id.ResumeOrb);
 
         NavigationView navigationView = findViewById(R.id.NavigationView);
         ProcessHelper.removeAllDebugCallbacks();
@@ -326,7 +337,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         super.onResume();
         if (environment != null) {
             xServerView.onResume();
-            environment.onResume();
+            if (sessionSuspended) showPausedOverlay();
+            else environment.onResume();
         }
         ForegroundService.onResumeSession(this);
     }
@@ -338,7 +350,51 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (environment != null && !isInPictureInPictureMode()) {
             environment.onPause();
             xServerView.onPause();
+            sessionSuspended = true;
         }
+    }
+
+    private void resumeSession() {
+        sessionSuspended = false;
+        if (environment != null) environment.onResume();
+        hidePausedOverlay();
+    }
+
+    private void showPausedOverlay() {
+        if (pausedOverlay == null || resumeOrb == null) return;
+        resumeOrb.setRingProgress(0f);
+        resumeOrb.setScaleX(0f);
+        resumeOrb.setScaleY(0f);
+        pausedOverlay.setVisibility(View.VISIBLE);
+        resumeOrb.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(380)
+            .setInterpolator(new PathInterpolator(0.3f, 1.5f, 0.4f, 1f))
+            .start();
+        resumeOrb.startGlint();
+    }
+
+    private void hidePausedOverlay() {
+        if (pausedOverlay == null || resumeOrb == null) return;
+        animateRing(0f, 1f, 110);
+        resumeOrb.animate()
+            .scaleX(0f)
+            .scaleY(0f)
+            .setDuration(220)
+            .setInterpolator(new AccelerateInterpolator())
+            .withEndAction(() -> {
+                resumeOrb.stopGlint();
+                pausedOverlay.setVisibility(View.GONE);
+            })
+            .start();
+    }
+
+    private void animateRing(float from, float to, long duration) {
+        ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        animator.setDuration(duration);
+        animator.addUpdateListener((a) -> resumeOrb.setRingProgress((float)a.getAnimatedValue()));
+        animator.start();
     }
 
     @Override

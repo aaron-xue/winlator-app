@@ -364,4 +364,5 @@
         <item quantity="one">%d 个文件</item>
         <item quantity="other">%d 个文件</item>
     </plurals>
+    <string name="resume_session">继续</string>
 </resources>

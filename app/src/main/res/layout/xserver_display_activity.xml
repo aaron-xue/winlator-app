@@ -11,6 +11,36 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <FrameLayout
+        android:id="@+id/FLPausedOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#8C000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/resume_session"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/FLOrbContainer"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_gravity="center">
+
+            <com.winlator.widget.ResumeOrbView
+                android:id="@+id/ResumeOrb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ImageView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_play_arrow_white"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+    </FrameLayout>
+
     <com.google.android.material.navigation.NavigationView
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
