@@ -39,7 +39,6 @@ import com.winlator.contentdialog.AudioDriverConfigDialog;
 import com.winlator.contentdialog.ContentDialog;
 import com.winlator.contentdialog.DXVKConfigDialog;
 import com.winlator.contentdialog.DebugDialog;
-import com.winlator.contentdialog.ScreenEffectDialog;
 import com.winlator.contentdialog.TurnipConfigDialog;
 import com.winlator.contentdialog.VKD3DConfigDialog;
 import com.winlator.contentdialog.VirGLConfigDialog;
@@ -68,6 +67,9 @@ import com.winlator.inputcontrols.ExternalController;
 import com.winlator.inputcontrols.InputControlsManager;
 import com.winlator.math.Mathf;
 import com.winlator.renderer.GLRenderer;
+import com.winlator.renderer.effects.CRTEffect;
+import com.winlator.renderer.effects.ColorEffect;
+import com.winlator.renderer.effects.FXAAEffect;
 import com.winlator.services.ForegroundService;
 import com.winlator.widget.FrameRating;
 import com.winlator.widget.InputControlsView;
@@ -97,6 +99,7 @@ import com.winlator.xserver.XServer;
 import com.winlator.ui.XServerDrawerInputControlsHandler;
 import com.winlator.ui.XServerDrawerMenuKt;
 import com.winlator.ui.XServerDrawerRevealController;
+import com.winlator.ui.XServerDrawerScreenEffectHandler;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -105,6 +108,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.Executors;
 
@@ -232,6 +236,121 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 @Override
                 public void onSettingsClick() {
                     openInputControlsSettings();
+                }
+            },
+            new XServerDrawerScreenEffectHandler() {
+                @Override
+                public List<String> getProfiles() {
+                    LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+                    ArrayList<String> items = new ArrayList<>();
+                    items.add("-- " + getString(R.string.select_profile) + " --");
+                    for (String profile : profiles) items.add(profile.split(":")[0]);
+                    return items;
+                }
+
+                @Override
+                public int getSelectedProfileIndex() {
+                    LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+                    int position = 1;
+                    for (String profile : profiles) {
+                        if (profile.split(":")[0].equals(screenEffectProfile)) return position;
+                        position++;
+                    }
+                    return 0;
+                }
+
+                @Override
+                public float getBrightness() {
+                    ColorEffect effect = xServerView.getRenderer().effectComposer.getEffect(ColorEffect.class);
+                    return effect != null ? effect.getBrightness() * 100.0f : 0.0f;
+                }
+
+                @Override
+                public float getContrast() {
+                    ColorEffect effect = xServerView.getRenderer().effectComposer.getEffect(ColorEffect.class);
+                    return effect != null ? effect.getContrast() * 100.0f : 0.0f;
+                }
+
+                @Override
+                public float getGamma() {
+                    ColorEffect effect = xServerView.getRenderer().effectComposer.getEffect(ColorEffect.class);
+                    return effect != null ? effect.getGamma() : 1.0f;
+                }
+
+                @Override
+                public boolean isFXAAEnabled() {
+                    return xServerView.getRenderer().effectComposer.getEffect(FXAAEffect.class) != null;
+                }
+
+                @Override
+                public boolean isCRTShaderEnabled() {
+                    return xServerView.getRenderer().effectComposer.getEffect(CRTEffect.class) != null;
+                }
+
+                @Override
+                public void onProfileSelected(int index) {
+                    List<String> names = getScreenEffectProfileNames();
+                    screenEffectProfile = index > 0 && index <= names.size() ? names.get(index - 1) : null;
+                    if (screenEffectProfile != null) loadScreenEffectProfile(screenEffectProfile);
+                    else resetScreenEffects();
+                    drawerRevealController.notifyScreenEffectChanged();
+                }
+
+                @Override
+                public void onBrightnessChanged(float value) {
+                    setScreenEffectColor(value, null, null);
+                    saveScreenEffectProfile();
+                }
+
+                @Override
+                public void onContrastChanged(float value) {
+                    setScreenEffectColor(null, value, null);
+                    saveScreenEffectProfile();
+                }
+
+                @Override
+                public void onGammaChanged(float value) {
+                    setScreenEffectColor(null, null, value);
+                    saveScreenEffectProfile();
+                }
+
+                @Override
+                public void onFXAAChanged(boolean enabled) {
+                    setScreenEffectFXAA(enabled);
+                    saveScreenEffectProfile();
+                }
+
+                @Override
+                public void onCRTShaderChanged(boolean enabled) {
+                    setScreenEffectCRT(enabled);
+                    saveScreenEffectProfile();
+                }
+
+                @Override
+                public void onAddProfileClick() {
+                    ContentDialog.prompt(XServerDisplayActivity.this, R.string.profile_name, null, (name) -> {
+                        addScreenEffectProfile(name);
+                        drawerRevealController.notifyScreenEffectChanged();
+                    });
+                }
+
+                @Override
+                public void onRemoveProfileClick() {
+                    if (screenEffectProfile == null) {
+                        AppUtils.showToast(XServerDisplayActivity.this, R.string.no_profile_selected);
+                        return;
+                    }
+                    ContentDialog.confirm(XServerDisplayActivity.this, R.string.do_you_want_to_remove_this_profile, () -> {
+                        removeScreenEffectProfile(screenEffectProfile);
+                        drawerRevealController.notifyScreenEffectChanged();
+                    });
+                }
+
+                @Override
+                public void onResetClick() {
+                    resetScreenEffects();
+                    saveScreenEffectProfile();
+                    drawerRevealController.notifyScreenEffectChanged();
                 }
             }
         );
@@ -534,10 +653,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     });
                     container.addView(magnifierView);
                 }
-                drawerLayout.closeDrawers();
-                break;
-            case R.id.menu_item_screen_effect:
-                (new ScreenEffectDialog(this)).show();
                 drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_pip_mode:
@@ -1169,6 +1284,126 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     public void setScreenEffectProfile(String screenEffectProfile) {
         this.screenEffectProfile = screenEffectProfile;
+    }
+
+    private List<String> getScreenEffectProfileNames() {
+        LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+        ArrayList<String> names = new ArrayList<>();
+        for (String profile : profiles) names.add(profile.split(":")[0]);
+        return names;
+    }
+
+    private void loadScreenEffectProfile(String name) {
+        LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+        for (String profile : profiles) {
+            String[] parts = profile.split(":");
+            if (parts[0].equals(name)) {
+                if (parts.length > 1 && !parts[1].isEmpty()) {
+                    KeyValueSet settings = new KeyValueSet(parts[1]);
+                    setScreenEffectColor(settings.getFloat("brightness", 0.0f), settings.getFloat("contrast", 1.0f), settings.getFloat("gamma", 1.0f));
+                    setScreenEffectFXAA(settings.getBoolean("fxaa", false));
+                    setScreenEffectCRT(settings.getBoolean("crt_shader", false));
+                }
+                else resetScreenEffects();
+                break;
+            }
+        }
+    }
+
+    private void setScreenEffectColor(Float brightness, Float contrast, Float gamma) {
+        GLRenderer renderer = xServerView.getRenderer();
+        ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
+        if (colorEffect == null) colorEffect = new ColorEffect();
+
+        if (brightness != null) colorEffect.setBrightness(brightness / 100.0f);
+        if (contrast != null) colorEffect.setContrast(contrast / 100.0f);
+        if (gamma != null) colorEffect.setGamma(gamma);
+
+        if (colorEffect.getBrightness() != 0.0f || colorEffect.getContrast() != 0.0f || colorEffect.getGamma() != 1.0f) {
+            renderer.effectComposer.addEffect(colorEffect);
+        }
+        else renderer.effectComposer.removeEffect(colorEffect);
+    }
+
+    private void setScreenEffectFXAA(boolean enabled) {
+        GLRenderer renderer = xServerView.getRenderer();
+        FXAAEffect fxaaEffect = renderer.effectComposer.getEffect(FXAAEffect.class);
+        if (enabled) {
+            if (fxaaEffect == null) renderer.effectComposer.addEffect(new FXAAEffect());
+        }
+        else if (fxaaEffect != null) renderer.effectComposer.removeEffect(fxaaEffect);
+    }
+
+    private void setScreenEffectCRT(boolean enabled) {
+        GLRenderer renderer = xServerView.getRenderer();
+        CRTEffect crtEffect = renderer.effectComposer.getEffect(CRTEffect.class);
+        if (enabled) {
+            if (crtEffect == null) renderer.effectComposer.addEffect(new CRTEffect());
+        }
+        else if (crtEffect != null) renderer.effectComposer.removeEffect(crtEffect);
+    }
+
+    private void resetScreenEffects() {
+        GLRenderer renderer = xServerView.getRenderer();
+        ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
+        if (colorEffect != null) renderer.effectComposer.removeEffect(colorEffect);
+
+        FXAAEffect fxaaEffect = renderer.effectComposer.getEffect(FXAAEffect.class);
+        if (fxaaEffect != null) renderer.effectComposer.removeEffect(fxaaEffect);
+
+        CRTEffect crtEffect = renderer.effectComposer.getEffect(CRTEffect.class);
+        if (crtEffect != null) renderer.effectComposer.removeEffect(crtEffect);
+    }
+
+    private void saveScreenEffectProfile() {
+        if (screenEffectProfile == null) return;
+
+        GLRenderer renderer = xServerView.getRenderer();
+        ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
+        FXAAEffect fxaaEffect = renderer.effectComposer.getEffect(FXAAEffect.class);
+        CRTEffect crtEffect = renderer.effectComposer.getEffect(CRTEffect.class);
+
+        KeyValueSet settings = new KeyValueSet();
+        settings.put("brightness", colorEffect != null ? colorEffect.getBrightness() * 100.0f : 0.0f);
+        settings.put("contrast", colorEffect != null ? colorEffect.getContrast() * 100.0f : 0.0f);
+        settings.put("gamma", colorEffect != null ? colorEffect.getGamma() : 1.0f);
+        settings.put("fxaa", fxaaEffect != null);
+        settings.put("crt_shader", crtEffect != null);
+
+        LinkedHashSet<String> oldProfiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+        LinkedHashSet<String> newProfiles = new LinkedHashSet<>();
+
+        for (String profile : oldProfiles) {
+            String name = profile.split(":")[0];
+            newProfiles.add(name.equals(screenEffectProfile) ? screenEffectProfile+":"+settings : profile);
+        }
+
+        preferences.edit().putStringSet("screen_effect_profiles", newProfiles).apply();
+    }
+
+    private void addScreenEffectProfile(String name) {
+        LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+        String cleanName = name.replace(":", "");
+        for (String profile : profiles) {
+            if (profile.split(":")[0].equals(cleanName)) return;
+        }
+        profiles.add(cleanName+":");
+        preferences.edit().putStringSet("screen_effect_profiles", profiles).apply();
+        screenEffectProfile = cleanName;
+        saveScreenEffectProfile();
+    }
+
+    private void removeScreenEffectProfile(String targetName) {
+        LinkedHashSet<String> profiles = new LinkedHashSet<>(preferences.getStringSet("screen_effect_profiles", new LinkedHashSet<>()));
+        for (String profile : profiles) {
+            if (profile.split(":")[0].equals(targetName)) {
+                profiles.remove(profile);
+                break;
+            }
+        }
+        preferences.edit().putStringSet("screen_effect_profiles", profiles).apply();
+        screenEffectProfile = null;
+        resetScreenEffects();
     }
 
     private void changeWineAudioDriver() {

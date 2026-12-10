@@ -33,14 +33,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Monitor
@@ -52,11 +55,14 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winlator.R
+import kotlin.math.roundToInt
 import com.winlator.ui.theme.WinlatorTheme
 
 data class XServerDrawerItem(
@@ -112,9 +119,29 @@ abstract class XServerDrawerInputControlsHandler {
     open fun onSettingsClick() {}
 }
 
+abstract class XServerDrawerScreenEffectHandler {
+    open fun getProfiles(): List<String> = emptyList()
+    open fun getSelectedProfileIndex(): Int = 0
+    open fun getBrightness(): Float = 0f
+    open fun getContrast(): Float = 0f
+    open fun getGamma(): Float = 1f
+    open fun isFXAAEnabled(): Boolean = false
+    open fun isCRTShaderEnabled(): Boolean = false
+    open fun onProfileSelected(index: Int) {}
+    open fun onBrightnessChanged(value: Float) {}
+    open fun onContrastChanged(value: Float) {}
+    open fun onGammaChanged(value: Float) {}
+    open fun onFXAAChanged(enabled: Boolean) {}
+    open fun onCRTShaderChanged(enabled: Boolean) {}
+    open fun onAddProfileClick() {}
+    open fun onRemoveProfileClick() {}
+    open fun onResetClick() {}
+}
+
 class XServerDrawerRevealController {
     internal val revealed = mutableStateOf(false)
     internal val inputControlsRefreshToken = mutableStateOf(0)
+    internal val screenEffectRefreshToken = mutableStateOf(0)
 
     fun onDrawerOpened() {
         revealed.value = true
@@ -127,6 +154,10 @@ class XServerDrawerRevealController {
     fun notifyInputControlsChanged() {
         inputControlsRefreshToken.value++
     }
+
+    fun notifyScreenEffectChanged() {
+        screenEffectRefreshToken.value++
+    }
 }
 
 fun setupXServerDrawerComposeView(
@@ -134,6 +165,7 @@ fun setupXServerDrawerComposeView(
     showLogs: Boolean,
     listener: XServerDrawerActionListener,
     inputControlsHandler: XServerDrawerInputControlsHandler,
+    screenEffectHandler: XServerDrawerScreenEffectHandler,
 ): XServerDrawerRevealController {
     val controller = XServerDrawerRevealController()
     val context: Context = composeView.context
@@ -176,6 +208,8 @@ fun setupXServerDrawerComposeView(
                 listener = listener,
                 inputControlsHandler = inputControlsHandler,
                 inputControlsRefreshToken = controller.inputControlsRefreshToken.value,
+                screenEffectHandler = screenEffectHandler,
+                screenEffectRefreshToken = controller.screenEffectRefreshToken.value,
             )
         }
     }
@@ -228,11 +262,14 @@ private fun XServerDrawerContent(
     listener: XServerDrawerActionListener,
     inputControlsHandler: XServerDrawerInputControlsHandler,
     inputControlsRefreshToken: Int,
+    screenEffectHandler: XServerDrawerScreenEffectHandler,
+    screenEffectRefreshToken: Int,
 ) {
     val cardsRevealed = remember { mutableStateOf(false) }
     LaunchedEffect(revealed) { cardsRevealed.value = revealed }
 
     val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
+    val screenEffectKey = remember { R.id.menu_item_screen_effect.toString() }
     var openPane by remember { mutableStateOf("menu") }
 
     var inputProfiles by remember { mutableStateOf(listOf<String>()) }
@@ -240,12 +277,32 @@ private fun XServerDrawerContent(
     var inputRelativeMouse by remember { mutableStateOf(false) }
     var inputShowTouch by remember { mutableStateOf(false) }
 
+    var screenProfiles by remember { mutableStateOf(listOf<String>()) }
+    var screenSelectedIndex by remember { mutableStateOf(0) }
+    var screenBrightness by remember { mutableStateOf(0f) }
+    var screenContrast by remember { mutableStateOf(0f) }
+    var screenGamma by remember { mutableStateOf(1f) }
+    var screenFXAA by remember { mutableStateOf(false) }
+    var screenCRT by remember { mutableStateOf(false) }
+
     LaunchedEffect(openPane, inputControlsRefreshToken) {
         if (openPane == inputControlsKey) {
             inputProfiles = inputControlsHandler.getProfiles()
             inputSelectedIndex = inputControlsHandler.getSelectedProfileIndex()
             inputRelativeMouse = inputControlsHandler.isRelativeMouseMovement()
             inputShowTouch = inputControlsHandler.isShowTouchscreenControls()
+        }
+    }
+
+    LaunchedEffect(openPane, screenEffectRefreshToken) {
+        if (openPane == screenEffectKey) {
+            screenProfiles = screenEffectHandler.getProfiles()
+            screenSelectedIndex = screenEffectHandler.getSelectedProfileIndex()
+            screenBrightness = screenEffectHandler.getBrightness()
+            screenContrast = screenEffectHandler.getContrast()
+            screenGamma = screenEffectHandler.getGamma()
+            screenFXAA = screenEffectHandler.isFXAAEnabled()
+            screenCRT = screenEffectHandler.isCRTShaderEnabled()
         }
     }
 
@@ -276,52 +333,99 @@ private fun XServerDrawerContent(
                             selectedKey = openPane,
                             onMenuClick = { openPane = "menu" },
                             onTabClick = { item ->
-                                if (item.itemId == R.id.menu_item_input_controls) {
-                                    openPane = inputControlsKey
-                                } else {
-                                    listener.onActionSelected(item.itemId)
+                                when (item.itemId) {
+                                    R.id.menu_item_input_controls -> openPane = inputControlsKey
+                                    R.id.menu_item_screen_effect -> openPane = screenEffectKey
+                                    else -> listener.onActionSelected(item.itemId)
                                 }
                             },
                         )
 
                         ThinDivider()
 
-                        if (openPane == inputControlsKey) {
-                            InputControlsPaneContent(
-                                profiles = inputProfiles,
-                                selectedProfileIndex = inputSelectedIndex,
-                                relativeMouseMovement = inputRelativeMouse,
-                                showTouchscreenControls = inputShowTouch,
-                                onProfileSelected = { index ->
-                                    inputSelectedIndex = index
-                                    inputControlsHandler.onProfileSelected(index)
-                                },
-                                onRelativeMouseMovementChanged = { enabled ->
-                                    inputRelativeMouse = enabled
-                                    inputControlsHandler.onRelativeMouseMovementChanged(enabled)
-                                },
-                                onShowTouchscreenControlsChanged = { enabled ->
-                                    inputShowTouch = enabled
-                                    inputControlsHandler.onShowTouchscreenControlsChanged(enabled)
-                                },
-                                onSettingsClick = { inputControlsHandler.onSettingsClick() },
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth(),
-                            )
-                        } else {
-                            ActionCardGrid(
-                                cardItems = cardItems,
-                                cardsRevealed = cardsRevealed.value,
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth(),
-                                onClick = { item ->
-                                    listener.onActionSelected(item.itemId)
-                                },
-                            )
+                        when (openPane) {
+                            inputControlsKey -> {
+                                InputControlsPaneContent(
+                                    profiles = inputProfiles,
+                                    selectedProfileIndex = inputSelectedIndex,
+                                    relativeMouseMovement = inputRelativeMouse,
+                                    showTouchscreenControls = inputShowTouch,
+                                    onProfileSelected = { index ->
+                                        inputSelectedIndex = index
+                                        inputControlsHandler.onProfileSelected(index)
+                                    },
+                                    onRelativeMouseMovementChanged = { enabled ->
+                                        inputRelativeMouse = enabled
+                                        inputControlsHandler.onRelativeMouseMovementChanged(enabled)
+                                    },
+                                    onShowTouchscreenControlsChanged = { enabled ->
+                                        inputShowTouch = enabled
+                                        inputControlsHandler.onShowTouchscreenControlsChanged(enabled)
+                                    },
+                                    onSettingsClick = { inputControlsHandler.onSettingsClick() },
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                )
+                            }
+
+                            screenEffectKey -> {
+                                ScreenEffectPaneContent(
+                                    profiles = screenProfiles,
+                                    selectedProfileIndex = screenSelectedIndex,
+                                    brightness = screenBrightness,
+                                    contrast = screenContrast,
+                                    gamma = screenGamma,
+                                    fxaaEnabled = screenFXAA,
+                                    crtEnabled = screenCRT,
+                                    onProfileSelected = { index ->
+                                        screenSelectedIndex = index
+                                        screenEffectHandler.onProfileSelected(index)
+                                    },
+                                    onBrightnessChanged = { value ->
+                                        screenBrightness = value
+                                        screenEffectHandler.onBrightnessChanged(value)
+                                    },
+                                    onContrastChanged = { value ->
+                                        screenContrast = value
+                                        screenEffectHandler.onContrastChanged(value)
+                                    },
+                                    onGammaChanged = { value ->
+                                        screenGamma = value
+                                        screenEffectHandler.onGammaChanged(value)
+                                    },
+                                    onFXAAChanged = { enabled ->
+                                        screenFXAA = enabled
+                                        screenEffectHandler.onFXAAChanged(enabled)
+                                    },
+                                    onCRTChanged = { enabled ->
+                                        screenCRT = enabled
+                                        screenEffectHandler.onCRTShaderChanged(enabled)
+                                    },
+                                    onAddProfileClick = { screenEffectHandler.onAddProfileClick() },
+                                    onRemoveProfileClick = { screenEffectHandler.onRemoveProfileClick() },
+                                    onResetClick = { screenEffectHandler.onResetClick() },
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                )
+                            }
+
+                            else -> {
+                                ActionCardGrid(
+                                    cardItems = cardItems,
+                                    cardsRevealed = cardsRevealed.value,
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                    onClick = { item ->
+                                        listener.onActionSelected(item.itemId)
+                                    },
+                                )
+                            }
                         }
 
                         ThinDivider()
@@ -764,8 +868,8 @@ private fun BottomActionButton(
             when {
                 isExit && pressed -> TileExitPressed
                 isExit -> TileExitResting
-                pressed -> PaneInnerPressed
-                else -> PaneInnerResting
+                pressed -> DrawerAccent.copy(alpha = 0.12f)
+                else -> Color.Transparent
             },
         animationSpec = tween(120),
         label = "bottomActionBg_${item.itemId}",
@@ -773,17 +877,16 @@ private fun BottomActionButton(
     val borderColor =
         when {
             isExit -> GlassExitTint.copy(alpha = 0.34f)
-            item.active -> ActiveCardBorder
-            else -> RestingCardBorder
+            else -> DrawerAccent.copy(alpha = 0.4f)
         }
     val tint =
         when {
             isExit -> GlassExitTint
             item.active -> DrawerActiveAccent
-            else -> DrawerTextPrimary
+            else -> DrawerAccent
         }
 
-    val cornerRadius = (14f * paneScale).dp
+    val cornerRadius = ((if (isExit) 14f else 10f) * paneScale).dp
     val shape = RoundedCornerShape(cornerRadius)
     Row(
         modifier =
@@ -793,7 +896,7 @@ private fun BottomActionButton(
                 .border(1.dp, borderColor, shape)
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = rememberRipple(color = tint),
                     onClick = onClick,
                 )
                 .padding(horizontal = (12f * paneScale).dp, vertical = (10f * paneScale).dp),
@@ -811,7 +914,7 @@ private fun BottomActionButton(
             text = label,
             color = tint,
             fontSize = (13f * paneScale).sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (isExit) FontWeight.SemiBold else FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -999,6 +1102,316 @@ private fun InputControlsToggleRow(
                     checkedColor = DrawerAccent,
                     uncheckedColor = DrawerTextSecondary,
                 ),
+        )
+    }
+}
+
+@Composable
+private fun ScreenEffectPaneContent(
+    profiles: List<String>,
+    selectedProfileIndex: Int,
+    brightness: Float,
+    contrast: Float,
+    gamma: Float,
+    fxaaEnabled: Boolean,
+    crtEnabled: Boolean,
+    onProfileSelected: (Int) -> Unit,
+    onBrightnessChanged: (Float) -> Unit,
+    onContrastChanged: (Float) -> Unit,
+    onGammaChanged: (Float) -> Unit,
+    onFXAAChanged: (Boolean) -> Unit,
+    onCRTChanged: (Boolean) -> Unit,
+    onAddProfileClick: () -> Unit,
+    onRemoveProfileClick: () -> Unit,
+    onResetClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = (10f * paneScale).dp, vertical = (10f * paneScale).dp),
+        verticalArrangement = Arrangement.spacedBy((10f * paneScale).dp),
+    ) {
+        ScreenEffectProfileRow(
+            profiles = profiles,
+            selectedIndex = selectedProfileIndex,
+            onProfileSelected = onProfileSelected,
+            onAddProfileClick = onAddProfileClick,
+            onRemoveProfileClick = onRemoveProfileClick,
+        )
+        ScreenEffectSliderGroup(
+            brightness = brightness,
+            contrast = contrast,
+            gamma = gamma,
+            onBrightnessChanged = onBrightnessChanged,
+            onContrastChanged = onContrastChanged,
+            onGammaChanged = onGammaChanged,
+        )
+        InputControlsToggleRow(
+            label = context.getString(R.string.enable_fxaa),
+            checked = fxaaEnabled,
+            onCheckedChange = onFXAAChanged,
+        )
+        InputControlsToggleRow(
+            label = context.getString(R.string.enable_crt_shader),
+            checked = crtEnabled,
+            onCheckedChange = onCRTChanged,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ScreenEffectResetButton(onClick = onResetClick)
+        }
+    }
+}
+
+@Composable
+private fun ScreenEffectProfileRow(
+    profiles: List<String>,
+    selectedIndex: Int,
+    onProfileSelected: (Int) -> Unit,
+    onAddProfileClick: () -> Unit,
+    onRemoveProfileClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    var expanded by remember { mutableStateOf(false) }
+    val selectedText = profiles.getOrElse(selectedIndex) { "" }
+
+    val cornerRadius = (14f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) PaneInnerPressed else PaneInnerResting,
+        animationSpec = tween(140),
+        label = "screenEffectProfileBg",
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy((8f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(bgColor)
+                        .border(1.dp, RestingCardBorder, shape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                        ) { expanded = true }
+                        .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = selectedText,
+                    color = DrawerTextPrimary,
+                    fontSize = (14f * paneScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ArrowDropDown,
+                    contentDescription = null,
+                    tint = DrawerTextSecondary,
+                    modifier = Modifier.size((22f * paneScale).dp),
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                profiles.forEachIndexed { index, name ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = {
+                            onProfileSelected(index)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        ScreenEffectIconButton(
+            icon = Icons.Outlined.Add,
+            onClick = onAddProfileClick,
+        )
+        ScreenEffectIconButton(
+            icon = Icons.Outlined.Delete,
+            onClick = onRemoveProfileClick,
+        )
+    }
+}
+
+@Composable
+private fun ScreenEffectIconButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val shape = RoundedCornerShape((14f * paneScale).dp)
+    Box(
+        modifier =
+            Modifier
+                .size((44f * paneScale).dp)
+                .clip(shape)
+                .background(PaneInnerResting)
+                .border(1.dp, RestingCardBorder, shape)
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = DrawerTextPrimary,
+            modifier = Modifier.size((20f * paneScale).dp),
+        )
+    }
+}
+
+@Composable
+private fun ScreenEffectSliderGroup(
+    brightness: Float,
+    contrast: Float,
+    gamma: Float,
+    onBrightnessChanged: (Float) -> Unit,
+    onContrastChanged: (Float) -> Unit,
+    onGammaChanged: (Float) -> Unit,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+    val shape = RoundedCornerShape((12f * paneScale).dp)
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(PaneInnerResting)
+                .border(1.dp, RestingCardBorder, shape)
+                .padding(horizontal = (12f * paneScale).dp, vertical = (2f * paneScale).dp),
+    ) {
+        ScreenEffectSliderRow(
+            label = context.getString(R.string.brightness),
+            value = brightness,
+            valueRange = -50f..50f,
+            valueText = brightness.roundToInt().toString(),
+            minText = "-50",
+            maxText = "50",
+            onValueChange = onBrightnessChanged,
+        )
+        ScreenEffectSliderRow(
+            label = context.getString(R.string.contrast),
+            value = contrast,
+            valueRange = -100f..100f,
+            valueText = contrast.roundToInt().toString(),
+            minText = "-100",
+            maxText = "100",
+            onValueChange = onContrastChanged,
+        )
+        ScreenEffectSliderRow(
+            label = context.getString(R.string.gamma),
+            value = gamma,
+            valueRange = 0.5f..3.0f,
+            valueText = String.format(java.util.Locale.US, "%.2f", gamma),
+            minText = "0.5",
+            maxText = "3.0",
+            onValueChange = onGammaChanged,
+        )
+    }
+}
+
+@Composable
+private fun ScreenEffectSliderRow(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    valueText: String,
+    minText: String,
+    maxText: String,
+    onValueChange: (Float) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                color = DrawerTextPrimary,
+                fontSize = (13f * paneScale).sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueText,
+                color = DrawerAccent,
+                fontSize = (12f * paneScale).sp,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = minText,
+                color = DrawerTextSecondary,
+                fontSize = (10f * paneScale).sp,
+            )
+            Slider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                modifier = Modifier.weight(1f),
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = DrawerAccent,
+                        activeTrackColor = DrawerAccent,
+                        inactiveTrackColor = PaneInnerPressed,
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent,
+                    ),
+            )
+            Text(
+                text = maxText,
+                color = DrawerTextSecondary,
+                fontSize = (10f * paneScale).sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScreenEffectResetButton(onClick: () -> Unit) {
+    val paneScale = LocalPaneScale.current
+    val shape = RoundedCornerShape((10f * paneScale).dp)
+    Box(
+        modifier =
+            Modifier
+                .widthIn(min = (74f * paneScale).dp)
+                .height((36f * paneScale).dp)
+                .clip(shape)
+                .border(1.dp, DrawerAccent.copy(alpha = 0.4f), shape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = rememberRipple(color = DrawerAccent),
+                    onClick = onClick,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = LocalContext.current.getString(R.string.reset),
+            color = DrawerAccent,
+            fontSize = (11f * paneScale).sp,
+            fontWeight = FontWeight.Bold,
         )
     }
 }

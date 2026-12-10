@@ -24,6 +24,7 @@
     <string name="keyboard">键盘</string>
     <string name="toggle_fullscreen">切换全屏</string>
     <string name="exit">退出</string>
+    <string name="session_drawer_pause">暂停</string>
     <string name="no_control_element_selected">未选择控制元素</string>
     <string name="scale">缩放</string>
     <string name="shape">形状</string>
