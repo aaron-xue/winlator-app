@@ -418,7 +418,7 @@ public class Container {
             }
 
             KeyValueSet wincomponents1 = new KeyValueSet(DEFAULT_WINCOMPONENTS);
-            KeyValueSet wincomponents2 = new KeyValueSet(data.getString("wincomponents"));
+            KeyValueSet wincomponents2 = new KeyValueSet(data.optString("wincomponents", ""));
             String result = "";
 
             for (String[] wincomponent1 : wincomponents1) {

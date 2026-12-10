@@ -29,6 +29,10 @@ public abstract class ProcessHelper {
     public enum PState {RUNNING, SLEEPING, WAITING, ZOMBIE, STOPPED, DEAD, OTHER}
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
 
+    static {
+        System.loadLibrary("winlator");
+    }
+
     public static class PStat {
         public int pid = 0;
         public String name = "";
@@ -44,16 +48,58 @@ public abstract class ProcessHelper {
         }
     }
 
+    // 逐线程发送信号（tgkill 系统调用，仅命中指定 tid）
+    public static native int tgkill(int tgid, int tid, int signal);
+
     public static void suspendProcess(int pid) {
-        Process.sendSignal(pid, OsConstants.SIGSTOP);
+        for (int tid : getProcessThreads(pid)) tgkill(pid, tid, OsConstants.SIGSTOP);
     }
 
     public static void resumeProcess(int pid) {
-        Process.sendSignal(pid, OsConstants.SIGCONT);
+        for (int tid : getProcessThreads(pid)) tgkill(pid, tid, OsConstants.SIGCONT);
     }
 
     public static void killProcess(int pid) {
         Process.sendSignal(pid, OsConstants.SIGKILL);
+    }
+
+    // 枚举 /proc/<pid>/task 下的所有线程 tid
+    public static List<Integer> getProcessThreads(int pid) {
+        File taskDir = new File("/proc/" + pid + "/task");
+        String[] names = taskDir.list();
+        if (names == null) return Collections.emptyList();
+
+        ArrayList<Integer> result = new ArrayList<>();
+        for (String name : names) {
+            try {
+                result.add(Integer.parseInt(name));
+            }
+            catch (NumberFormatException e) {}
+        }
+        return result;
+    }
+
+    // 判断进程是否所有线程都处于 STOPPED（T/t）状态
+    public static boolean isProcessStopped(int pid) {
+        List<Integer> tids = getProcessThreads(pid);
+        if (tids.isEmpty()) return false;
+        for (int tid : tids) {
+            char state = readThreadState(pid, tid);
+            if (state != 'T' && state != 't') return false;
+        }
+        return true;
+    }
+
+    private static char readThreadState(int pid, int tid) {
+        try (Scanner scanner = new Scanner(new FileInputStream("/proc/" + pid + "/task/" + tid + "/stat"))) {
+            scanner.useDelimiter("\\A");
+            String content = scanner.hasNext() ? scanner.next() : "";
+            int idx = content.indexOf(") ");
+            return (idx >= 0 && idx + 2 < content.length()) ? content.charAt(idx + 2) : '?';
+        }
+        catch (Exception e) {
+            return '?';
+        }
     }
 
     public static int exec(String command) {

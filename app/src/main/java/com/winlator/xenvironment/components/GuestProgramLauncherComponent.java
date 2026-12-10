@@ -205,47 +205,60 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     // 冻结整棵进程树（含 box64 根进程）。
     // box64 及其 wine 子进程的 ppid 关系可能异常（CLONE_PARENT 或 reparent 到 init），
     // 进程树遍历会漏进程，因此额外按名称过滤（wine/.exe/box64）兜底，两者合并去重。
-    // 冻结顺序：先停 box64 根进程阻止其继续 fork，再逆序停其余进程。
+    // 逐线程 tgkill + 状态确认重试：枚举线程列表后、信号送达前，某线程可能 fork 出新线程导致漏冻，
+    // 因此每轮冻结后重新读线程状态，对仍非 STOPPED 的进程重试，最多 MAX_FREEZE_ATTEMPTS 轮。
+    private static final int MAX_FREEZE_ATTEMPTS = 3;
+
     private static void suspendProcessTree(int rootPid) {
         int appPid = Process.myPid();
 
-        List<ProcessHelper.PStat> guests = collectGuestProcesses(appPid);
-        if (guests.isEmpty()) return;
+        // 先冻结 box64 根进程，阻止其继续 fork 新进程
+        ProcessHelper.suspendProcess(rootPid);
+
+        List<ProcessHelper.PStat> guests = new ArrayList<>();
+        for (int attempt = 0; attempt < MAX_FREEZE_ATTEMPTS; attempt++) {
+            guests = collectGuestProcesses(appPid);
+            if (guests.isEmpty()) return;
+
+            boolean allStopped = true;
+            for (ProcessHelper.PStat p : guests) {
+                if (!ProcessHelper.isProcessStopped(p.pid)) {
+                    ProcessHelper.suspendProcess(p.pid);
+                    allStopped = false;
+                }
+            }
+
+            // 全部已停且枚举稳定（无冻结瞬间新 fork 的进程）才结束
+            if (allStopped && collectGuestProcesses(appPid).size() == guests.size()) break;
+        }
 
         StringBuilder sb = new StringBuilder();
-        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append("(ppid=").append(p.parentPID).append(",").append(p.name).append(",").append(p.state).append(") ");
+        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append(":").append(p.state).append(" ");
         Log.d("WinlatorSuspend", "suspendProcessTree: count="+guests.size()+" -> "+sb);
-
-        // 先停 box64 根进程，阻止其继续 fork 新进程
-        for (ProcessHelper.PStat p : guests) {
-            if (p.pid == rootPid && p.state != ProcessHelper.PState.STOPPED) {
-                ProcessHelper.suspendProcess(p.pid);
-                break;
-            }
-        }
-
-        // 再逆序停其余进程
-        for (int i = guests.size()-1; i >= 0; i--) {
-            ProcessHelper.PStat p = guests.get(i);
-            if (p.pid == rootPid) continue;
-            if (p.state != ProcessHelper.PState.STOPPED) {
-                ProcessHelper.suspendProcess(p.pid);
-            }
-        }
     }
 
-    // 恢复整棵进程树（先根后后代）
+    // 恢复整棵进程树（先子后根，避免根进程先运行后与仍冻结的子进程通信超时）
     private static void resumeProcessTree(int rootPid) {
         int appPid = Process.myPid();
         List<ProcessHelper.PStat> guests = collectGuestProcesses(appPid);
-        StringBuilder sb = new StringBuilder();
-        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append(":").append(p.state).append(" ");
-        Log.d("WinlatorSuspend", "resumeProcessTree: count="+guests.size()+" -> "+sb);
-        for (ProcessHelper.PStat p : guests) {
+
+        for (int i = guests.size()-1; i >= 0; i--) {
+            ProcessHelper.PStat p = guests.get(i);
+            if (p.pid == rootPid) continue;
             if (p.state == ProcessHelper.PState.STOPPED) {
                 ProcessHelper.resumeProcess(p.pid);
             }
         }
+        for (ProcessHelper.PStat p : guests) {
+            if (p.pid == rootPid && p.state == ProcessHelper.PState.STOPPED) {
+                ProcessHelper.resumeProcess(p.pid);
+                break;
+            }
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append(":").append(p.state).append(" ");
+        Log.d("WinlatorSuspend", "resumeProcessTree: count="+guests.size()+" -> "+sb);
     }
 
     // 合并「进程树遍历」与「名称过滤」两种枚举结果，去重后返回
