@@ -41,6 +41,21 @@ public class PulseAudioComponent extends EnvironmentComponent {
         }
     }
 
+    // 锁屏冻结前暂停音频服务，避免音频缓冲在恢复后错位播放
+    @Override
+    public void onPause() {
+        synchronized (lock) {
+            if (pid != -1) ProcessHelper.suspendProcess(pid);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        synchronized (lock) {
+            if (pid != -1) ProcessHelper.resumeProcess(pid);
+        }
+    }
+
     public float getVolume() {
         return volume;
     }

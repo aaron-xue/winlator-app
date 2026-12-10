@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <errno.h>
 #include <jni.h>
 #include <sys/epoll.h>
 #include <sys/poll.h>
@@ -228,7 +229,10 @@ static void* epollThread(void* param) {
 
     while (connector->running) {
         int numFds = epoll_wait(connector->epollFd, events, MAX_EVENTS, -1);
-        if (numFds < 0) break;
+        if (numFds < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
         for (int i = 0; i < numFds; i++) {
             if (events[i].data.ptr == &connector->serverFd) {
                 int clientFd = accept(connector->serverFd, NULL, NULL);

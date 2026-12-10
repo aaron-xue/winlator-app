@@ -233,7 +233,8 @@ public class ForegroundService extends Service {
                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                     isScreenLocked = true;
                     Log.d(TAG, "Screen turned off / device locked");
-                    acquireWakeLock();
+                    // 锁屏后会话进程树将被冻结，无需再保持 CPU 唤醒，释放锁省电
+                    releaseWakeLock();
                 } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                     isScreenLocked = false;
                     Log.d(TAG, "Device unlocked (user present)");

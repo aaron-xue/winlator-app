@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
@@ -345,6 +346,109 @@ public abstract class ProcessHelper {
             }
         }
 
+        return result;
+    }
+
+    private static PStat readPStat(String pidStr) {
+        try (Scanner scanner = new Scanner(new FileInputStream("/proc/"+pidStr+"/stat"))) {
+            PStat pstat = new PStat();
+            int index = 0;
+
+            while (scanner.hasNext() && index < 4) {
+                switch (index++) {
+                    case 0:
+                        pstat.pid = scanner.nextInt();
+                        break;
+                    case 1:
+                        Pattern oldDelimiter = scanner.delimiter();
+                        scanner.useDelimiter("\\)");
+                        pstat.shortName = scanner.hasNext() ? scanner.next().substring(2) : "";
+                        scanner.useDelimiter(oldDelimiter);
+                        if (scanner.hasNext()) scanner.next();
+                        break;
+                    case 2:
+                        switch (scanner.next()) {
+                            case "R": pstat.state = PState.RUNNING; break;
+                            case "S": pstat.state = PState.SLEEPING; break;
+                            case "D": pstat.state = PState.WAITING; break;
+                            case "Z": pstat.state = PState.ZOMBIE; break;
+                            case "T":
+                            case "t": pstat.state = PState.STOPPED; break;
+                            case "X": pstat.state = PState.DEAD; break;
+                        }
+                        break;
+                    case 3:
+                        pstat.parentPID = scanner.nextInt();
+                        break;
+                }
+            }
+            return pstat;
+        }
+        catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static List<PStat> getProcessTree(int rootPid) {
+        File procFile = new File("/proc");
+        String[] pids = procFile.list((file, name) -> (new File(file, name)).isDirectory() && name.matches("[0-9]+"));
+        if (pids == null) return Collections.emptyList();
+
+        Map<Integer, PStat> byPid = new HashMap<>();
+        Map<Integer, List<Integer>> childrenByParent = new HashMap<>();
+
+        for (String pidStr : pids) {
+            PStat pstat = readPStat(pidStr);
+            if (pstat == null) continue;
+            byPid.put(pstat.pid, pstat);
+
+            List<Integer> children = childrenByParent.get(pstat.parentPID);
+            if (children == null) {
+                children = new ArrayList<>();
+                childrenByParent.put(pstat.parentPID, children);
+            }
+            children.add(pstat.pid);
+        }
+
+        ArrayList<PStat> result = new ArrayList<>();
+        if (!byPid.containsKey(rootPid)) return result;
+
+        ArrayList<Integer> queue = new ArrayList<>();
+        queue.add(rootPid);
+
+        while (!queue.isEmpty()) {
+            int currentPid = queue.remove(0);
+            PStat pstat = byPid.get(currentPid);
+            if (pstat == null) continue;
+
+            pstat.name = getProcessName(pstat.pid);
+            if (pstat.name.isEmpty()) pstat.name = pstat.shortName;
+            pstat.guestProcess = pstat.name.contains("wine") || pstat.name.contains(".exe");
+            result.add(pstat);
+
+            List<Integer> children = childrenByParent.get(currentPid);
+            if (children != null) queue.addAll(children);
+        }
+
+        return result;
+    }
+
+    // 扫描 /proc 顶层，返回所有疑似 guest（wine/box64）的进程，含真实 ppid。
+    // 用于兜底枚举：进程树遍历在 box64 的 CLONE_PARENT 等异常 ppid 关系下会漏进程。
+    public static List<PStat> getGuestProcesses() {
+        File procFile = new File("/proc");
+        String[] pids = procFile.list((file, name) -> (new File(file, name)).isDirectory() && name.matches("[0-9]+"));
+        if (pids == null) return Collections.emptyList();
+
+        ArrayList<PStat> result = new ArrayList<>();
+        for (String pidStr : pids) {
+            PStat pstat = readPStat(pidStr);
+            if (pstat == null) continue;
+            pstat.name = getProcessName(pstat.pid);
+            if (pstat.name.isEmpty()) pstat.name = pstat.shortName;
+            pstat.guestProcess = pstat.name.contains("wine") || pstat.name.contains(".exe") || pstat.name.contains("box64");
+            if (pstat.guestProcess) result.add(pstat);
+        }
         return result;
     }
 }

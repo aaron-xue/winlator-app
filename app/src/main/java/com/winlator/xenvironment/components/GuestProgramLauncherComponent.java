@@ -3,6 +3,7 @@ package com.winlator.xenvironment.components;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
+import android.util.Log;
 
 import com.winlator.core.MmkvPreferences;
 
@@ -21,7 +22,10 @@ import com.winlator.xenvironment.EnvironmentComponent;
 import com.winlator.xenvironment.RootFS;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
@@ -48,6 +52,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 Process.killProcess(pid);
                 pid = -1;
             }
+        }
+    }
+
+    public static int getPid() {
+        synchronized (lock) {
+            return pid;
         }
     }
 
@@ -176,13 +186,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public void onPause() {
         synchronized (lock) {
             if (pid != -1) {
-                List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();
-                for (int i = processes.size()-1; i >= 0; i--) {
-                    ProcessHelper.PStat process = processes.get(i);
-                    if (process.guestProcess && process.state != ProcessHelper.PState.STOPPED) {
-                        ProcessHelper.suspendProcess(process.pid);
-                    }
-                }
+                Log.d("WinlatorSuspend", "onPause: freezing tree of pid="+pid);
+                suspendProcessTree(pid);
             }
         }
     }
@@ -191,14 +196,70 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public void onResume() {
         synchronized (lock) {
             if (pid != -1) {
-                List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();
-                for (int i = 0; i < processes.size(); i++) {
-                    ProcessHelper.PStat process = processes.get(i);
-                    if (process.guestProcess && process.state == ProcessHelper.PState.STOPPED) {
-                        ProcessHelper.resumeProcess(process.pid);
-                    }
-                }
+                Log.d("WinlatorSuspend", "onResume: resuming tree of pid="+pid);
+                resumeProcessTree(pid);
             }
         }
+    }
+
+    // 冻结整棵进程树（含 box64 根进程）。
+    // box64 及其 wine 子进程的 ppid 关系可能异常（CLONE_PARENT 或 reparent 到 init），
+    // 进程树遍历会漏进程，因此额外按名称过滤（wine/.exe/box64）兜底，两者合并去重。
+    // 冻结顺序：先停 box64 根进程阻止其继续 fork，再逆序停其余进程。
+    private static void suspendProcessTree(int rootPid) {
+        int appPid = Process.myPid();
+
+        List<ProcessHelper.PStat> guests = collectGuestProcesses(appPid);
+        if (guests.isEmpty()) return;
+
+        StringBuilder sb = new StringBuilder();
+        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append("(ppid=").append(p.parentPID).append(",").append(p.name).append(",").append(p.state).append(") ");
+        Log.d("WinlatorSuspend", "suspendProcessTree: count="+guests.size()+" -> "+sb);
+
+        // 先停 box64 根进程，阻止其继续 fork 新进程
+        for (ProcessHelper.PStat p : guests) {
+            if (p.pid == rootPid && p.state != ProcessHelper.PState.STOPPED) {
+                ProcessHelper.suspendProcess(p.pid);
+                break;
+            }
+        }
+
+        // 再逆序停其余进程
+        for (int i = guests.size()-1; i >= 0; i--) {
+            ProcessHelper.PStat p = guests.get(i);
+            if (p.pid == rootPid) continue;
+            if (p.state != ProcessHelper.PState.STOPPED) {
+                ProcessHelper.suspendProcess(p.pid);
+            }
+        }
+    }
+
+    // 恢复整棵进程树（先根后后代）
+    private static void resumeProcessTree(int rootPid) {
+        int appPid = Process.myPid();
+        List<ProcessHelper.PStat> guests = collectGuestProcesses(appPid);
+        StringBuilder sb = new StringBuilder();
+        for (ProcessHelper.PStat p : guests) sb.append(p.pid).append(":").append(p.state).append(" ");
+        Log.d("WinlatorSuspend", "resumeProcessTree: count="+guests.size()+" -> "+sb);
+        for (ProcessHelper.PStat p : guests) {
+            if (p.state == ProcessHelper.PState.STOPPED) {
+                ProcessHelper.resumeProcess(p.pid);
+            }
+        }
+    }
+
+    // 合并「进程树遍历」与「名称过滤」两种枚举结果，去重后返回
+    private static List<ProcessHelper.PStat> collectGuestProcesses(int appPid) {
+        Map<Integer, ProcessHelper.PStat> merged = new LinkedHashMap<>();
+
+        for (ProcessHelper.PStat p : ProcessHelper.getProcessTree(appPid)) {
+            if (p.pid != appPid) merged.put(p.pid, p);
+        }
+
+        for (ProcessHelper.PStat p : ProcessHelper.getGuestProcesses()) {
+            if (!merged.containsKey(p.pid)) merged.put(p.pid, p);
+        }
+
+        return new ArrayList<>(merged.values());
     }
 }
