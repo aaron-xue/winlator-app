@@ -71,7 +71,9 @@ public class Shortcut {
                         try {
                             extraData.put(key, value);
                         }
-                        catch (JSONException e) {}
+                        catch (JSONException e) {
+                            e.printStackTrace();
+                        }
                     }
                 }
             }
@@ -99,6 +101,7 @@ public class Shortcut {
             return extraData.has(name) ? extraData.getString(name) : fallback;
         }
         catch (JSONException e) {
+            e.printStackTrace();
             return fallback;
         }
     }
@@ -110,7 +113,9 @@ public class Shortcut {
             }
             else extraData.remove(name);
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            e.printStackTrace();
+        }
     }
 
     public void saveData() {
@@ -128,11 +133,13 @@ public class Shortcut {
                 try {
                     content += key + "=" + extraData.getString(key) + "\n";
                 }
-                catch (JSONException e) {}
+                catch (JSONException e) {
+                    e.printStackTrace();
+                }
             }
         }
 
-        FileUtils.writeString(file, content);
+        FileUtils.writeStringAtomic(file, content);
     }
 
     public boolean isLinkPath() {

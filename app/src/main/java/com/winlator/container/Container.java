@@ -1,5 +1,7 @@
 package com.winlator.container;
 
+import android.util.Log;
+
 import com.winlator.box64.Box64Preset;
 import com.winlator.core.AppUtils;
 import com.winlator.core.EnvVars;
@@ -28,6 +30,7 @@ public class Container {
     public static final byte STARTUP_SELECTION_ESSENTIAL = 1;
     public static final byte STARTUP_SELECTION_AGGRESSIVE = 2;
     public static final byte MAX_DRIVE_LETTERS = 8;
+    public static final int CONFIG_VERSION = 1;
     public final int id;
     private String name;
     private String screenSize = DEFAULT_SCREEN_SIZE;
@@ -212,6 +215,7 @@ public class Container {
             return extraData != null && extraData.has(name) ? extraData.getString(name) : fallback;
         }
         catch (JSONException e) {
+            e.printStackTrace();
             return fallback;
         }
     }
@@ -224,7 +228,9 @@ public class Container {
             }
             else extraData.remove(name);
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            e.printStackTrace();
+        }
     }
 
     public String getWineVersion() {
@@ -285,6 +291,7 @@ public class Container {
     public void saveData() {
         try {
             JSONObject data = new JSONObject();
+            data.put("version", CONFIG_VERSION);
             data.put("id", id);
             data.put("name", name);
             data.put("screenSize", screenSize);
@@ -306,9 +313,11 @@ public class Container {
             data.put("extraData", extraData);
 
             if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);
-            FileUtils.writeString(getConfigFile(), data.toString());
+            FileUtils.writeStringAtomic(getConfigFile(), data.toString());
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            Log.e("Container", "Failed to save container config", e);
+        }
     }
 
     public void loadData(JSONObject data) throws JSONException {
@@ -316,6 +325,11 @@ public class Container {
         dxwrapperConfig = "";
         graphicsDriverConfig = "";
         audioDriverConfig = "";
+
+        int configVersion = data.optInt("version", 0);
+        if (configVersion > CONFIG_VERSION) {
+            Log.w("Container", "Container config version " + configVersion + " is newer than supported " + CONFIG_VERSION);
+        }
 
         checkObsoleteOrMissingProperties(data);
 
@@ -422,7 +436,9 @@ public class Container {
 
             data.put("wincomponents", result);
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            e.printStackTrace();
+        }
     }
 
     public static String getFallbackCPUList() {

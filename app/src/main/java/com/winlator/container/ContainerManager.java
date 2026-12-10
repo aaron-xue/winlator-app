@@ -2,6 +2,7 @@ package com.winlator.container;
 
 import android.content.Context;
 import android.os.Handler;
+import android.util.Log;
 
 import com.winlator.R;
 import com.winlator.core.Callback;
@@ -44,24 +45,33 @@ public class ContainerManager {
         containers.clear();
         maxContainerId = 0;
 
-        try {
-            File[] files = homeDir.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        if (file.getName().startsWith(RootFS.USER+"-")) {
-                            Container container = new Container(Integer.parseInt(file.getName().replace(RootFS.USER+"-", "")));
-                            container.setRootDir(new File(homeDir, RootFS.USER+"-"+container.id));
-                            JSONObject data = new JSONObject(FileUtils.readString(container.getConfigFile()));
-                            container.loadData(data);
-                            containers.add(container);
-                            maxContainerId = Math.max(maxContainerId, container.id);
-                        }
-                    }
+        File[] files = homeDir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (file.isDirectory() && file.getName().startsWith(RootFS.USER+"-")) {
+                    Container container = new Container(Integer.parseInt(file.getName().replace(RootFS.USER+"-", "")));
+                    container.setRootDir(new File(homeDir, RootFS.USER+"-"+container.id));
+                    loadContainerData(container);
+                    containers.add(container);
+                    maxContainerId = Math.max(maxContainerId, container.id);
                 }
             }
         }
-        catch (JSONException e) {}
+    }
+
+    private void loadContainerData(Container container) {
+        File configFile = container.getConfigFile();
+        try {
+            JSONObject data = new JSONObject(FileUtils.readString(configFile));
+            container.loadData(data);
+        }
+        catch (JSONException | RuntimeException e) {
+            Log.e("ContainerManager", "Failed to load container config, reverting to defaults: " + configFile.getPath(), e);
+            File backup = new File(configFile.getPath() + ".unreadable");
+            FileUtils.delete(backup);
+            configFile.renameTo(backup);
+            container.saveData();
+        }
     }
 
     public void activateContainer(Container container) {

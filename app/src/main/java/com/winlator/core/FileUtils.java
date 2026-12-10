@@ -10,6 +10,7 @@ import android.system.ErrnoException;
 import android.system.Os;
 
 import androidx.core.content.FileProvider;
+import androidx.core.util.AtomicFile;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -90,6 +91,22 @@ public abstract class FileUtils {
             return true;
         }
         catch (IOException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public static boolean writeStringAtomic(File file, String data) {
+        AtomicFile atomicFile = new AtomicFile(file);
+        FileOutputStream fos = null;
+        try {
+            fos = atomicFile.startWrite();
+            fos.write(data.getBytes(StandardCharsets.UTF_8));
+            atomicFile.finishWrite(fos);
+            return true;
+        }
+        catch (IOException e) {
+            if (fos != null) atomicFile.failWrite(fos);
             e.printStackTrace();
         }
         return false;
