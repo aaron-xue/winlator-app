@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -263,6 +264,32 @@ class ContainerSettingsComposeDialog(
             mutableStateOf(if (isEditMode) (currentContainer?.getHUDMode()?.toInt() ?: 0) else FrameRating.Mode.DISABLED.ordinal)
         }
 
+        // Frame generation
+        val frameGenMultiplierOptions = listOf(2, 3, 4)
+        val frameGenFlowScaleOptions = listOf(25, 50, 75, 100)
+        var frameGenerationEnabled by remember {
+            mutableStateOf(
+                if (isEditMode) currentContainer?.getExtra("frameGeneration", Container.DEFAULT_FRAME_GENERATION) == "1"
+                else Container.DEFAULT_FRAME_GENERATION == "1"
+            )
+        }
+        var frameGenerationMultiplierPosition by remember {
+            mutableStateOf(
+                frameGenMultiplierOptions.indexOf(
+                    (if (isEditMode) currentContainer?.getExtra("frameGenerationMultiplier", Container.DEFAULT_FRAME_GENERATION_MULTIPLIER)
+                    else Container.DEFAULT_FRAME_GENERATION_MULTIPLIER)?.toIntOrNull() ?: 2
+                ).coerceAtLeast(0)
+            )
+        }
+        var frameGenerationFlowScalePosition by remember {
+            mutableStateOf(
+                frameGenFlowScaleOptions.indexOf(
+                    (if (isEditMode) currentContainer?.getExtra("frameGenerationFlowScale", Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE)
+                    else Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE)?.toIntOrNull() ?: 75
+                ).coerceAtLeast(0)
+            )
+        }
+
         // Startup selection
         var startupSelectionPosition by remember {
             mutableStateOf(
@@ -453,6 +480,9 @@ class ContainerSettingsComposeDialog(
             val startupSelection = startupSelectionPosition.toByte()
             val box64Preset = box64Presets[box64PresetPosition].id
             val desktopThemeStr = getDesktopTheme()
+            val frameGeneration = if (frameGenerationEnabled) "1" else "0"
+            val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
+            val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
 
             if (isEditMode) {
                 val c = currentContainer ?: return
@@ -473,6 +503,9 @@ class ContainerSettingsComposeDialog(
                 c.startupSelection = startupSelection
                 c.box64Preset = box64Preset
                 c.desktopTheme = desktopThemeStr
+                c.putExtra("frameGeneration", frameGeneration)
+                c.putExtra("frameGenerationMultiplier", frameGenerationMultiplier)
+                c.putExtra("frameGenerationFlowScale", frameGenerationFlowScale)
                 c.saveData()
 
                 saveWineRegistryKeys(c)
@@ -500,6 +533,12 @@ class ContainerSettingsComposeDialog(
                 data.put("startupSelection", startupSelection)
                 data.put("box64Preset", box64Preset)
                 data.put("desktopTheme", desktopThemeStr)
+
+                val extraData = JSONObject()
+                extraData.put("frameGeneration", frameGeneration)
+                extraData.put("frameGenerationMultiplier", frameGenerationMultiplier)
+                extraData.put("frameGenerationFlowScale", frameGenerationFlowScale)
+                data.put("extraData", extraData)
 
                 if (wineInfos.size > 1) {
                     data.put("wineVersion", wineInfos[wineVersionPosition].identifier())
@@ -656,6 +695,41 @@ class ContainerSettingsComposeDialog(
                                         options = hudModeOptions,
                                         selectedIndex = hudModePosition,
                                         onSelected = { hudModePosition = it },
+                                    )
+
+                                    SectionTitle(context.getString(R.string.frame_generation))
+
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { frameGenerationEnabled = !frameGenerationEnabled },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
+                                        Text(context.getString(R.string.frame_generation_enable), style = MaterialTheme.typography.bodyMedium)
+                                    }
+
+                                    DropdownField(
+                                        label = context.getString(R.string.frame_generation_multiplier),
+                                        options = frameGenMultiplierOptions.map { "${it}x" },
+                                        selectedIndex = frameGenerationMultiplierPosition,
+                                        onSelected = { frameGenerationMultiplierPosition = it },
+                                        enabled = frameGenerationEnabled,
+                                    )
+
+                                    DropdownField(
+                                        label = context.getString(R.string.frame_generation_flow_scale),
+                                        options = frameGenFlowScaleOptions.map {
+                                            when {
+                                                it <= 25 -> context.getString(R.string.frame_generation_flow_low)
+                                                it <= 50 -> context.getString(R.string.frame_generation_flow_medium)
+                                                it <= 75 -> context.getString(R.string.frame_generation_flow_high)
+                                                else -> context.getString(R.string.frame_generation_flow_ultra)
+                                            }
+                                        },
+                                        selectedIndex = frameGenerationFlowScalePosition,
+                                        onSelected = { frameGenerationFlowScalePosition = it },
+                                        enabled = frameGenerationEnabled,
                                     )
                                 }
                                 1 -> WineConfigurationTab(

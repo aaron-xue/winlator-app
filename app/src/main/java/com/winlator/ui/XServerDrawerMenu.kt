@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Keyboard
@@ -138,10 +139,23 @@ abstract class XServerDrawerScreenEffectHandler {
     open fun onResetClick() {}
 }
 
+abstract class XServerDrawerFrameGenHandler {
+    open fun isAvailable(): Boolean = false
+    open fun isEnabled(): Boolean = false
+    open fun getTargetRate(): Int = 0
+    open fun getMultiplier(): Int = 2
+    open fun getFlowScale(): Int = 70
+    open fun onEnabledChanged(enabled: Boolean) {}
+    open fun onTargetRateChanged(value: Int) {}
+    open fun onMultiplierChanged(value: Int) {}
+    open fun onFlowScaleChanged(value: Int) {}
+}
+
 class XServerDrawerRevealController {
     internal val revealed = mutableStateOf(false)
     internal val inputControlsRefreshToken = mutableStateOf(0)
     internal val screenEffectRefreshToken = mutableStateOf(0)
+    internal val frameGenRefreshToken = mutableStateOf(0)
 
     fun onDrawerOpened() {
         revealed.value = true
@@ -158,6 +172,10 @@ class XServerDrawerRevealController {
     fun notifyScreenEffectChanged() {
         screenEffectRefreshToken.value++
     }
+
+    fun notifyFrameGenChanged() {
+        frameGenRefreshToken.value++
+    }
 }
 
 fun setupXServerDrawerComposeView(
@@ -166,6 +184,7 @@ fun setupXServerDrawerComposeView(
     listener: XServerDrawerActionListener,
     inputControlsHandler: XServerDrawerInputControlsHandler,
     screenEffectHandler: XServerDrawerScreenEffectHandler,
+    frameGenHandler: XServerDrawerFrameGenHandler,
 ): XServerDrawerRevealController {
     val controller = XServerDrawerRevealController()
     val context: Context = composeView.context
@@ -176,6 +195,7 @@ fun setupXServerDrawerComposeView(
         buildList {
             add(XServerDrawerItem(R.id.menu_item_input_controls, context.getString(R.string.input_controls), Icons.Outlined.SportsEsports))
             add(XServerDrawerItem(R.id.menu_item_screen_effect, context.getString(R.string.screen_effect), Icons.Outlined.Tune))
+            add(XServerDrawerItem(R.id.menu_item_frame_generation, context.getString(R.string.frame_generation), Icons.Outlined.Bolt))
         }
 
     val cardItems =
@@ -210,6 +230,8 @@ fun setupXServerDrawerComposeView(
                 inputControlsRefreshToken = controller.inputControlsRefreshToken.value,
                 screenEffectHandler = screenEffectHandler,
                 screenEffectRefreshToken = controller.screenEffectRefreshToken.value,
+                frameGenHandler = frameGenHandler,
+                frameGenRefreshToken = controller.frameGenRefreshToken.value,
             )
         }
     }
@@ -264,12 +286,15 @@ private fun XServerDrawerContent(
     inputControlsRefreshToken: Int,
     screenEffectHandler: XServerDrawerScreenEffectHandler,
     screenEffectRefreshToken: Int,
+    frameGenHandler: XServerDrawerFrameGenHandler,
+    frameGenRefreshToken: Int,
 ) {
     val cardsRevealed = remember { mutableStateOf(false) }
     LaunchedEffect(revealed) { cardsRevealed.value = revealed }
 
     val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
     val screenEffectKey = remember { R.id.menu_item_screen_effect.toString() }
+    val frameGenKey = remember { R.id.menu_item_frame_generation.toString() }
     var openPane by remember { mutableStateOf("menu") }
 
     var inputProfiles by remember { mutableStateOf(listOf<String>()) }
@@ -284,6 +309,12 @@ private fun XServerDrawerContent(
     var screenGamma by remember { mutableStateOf(1f) }
     var screenFXAA by remember { mutableStateOf(false) }
     var screenCRT by remember { mutableStateOf(false) }
+
+    var frameGenAvailable by remember { mutableStateOf(false) }
+    var frameGenEnabled by remember { mutableStateOf(false) }
+    var frameGenTargetRate by remember { mutableStateOf(0) }
+    var frameGenMultiplier by remember { mutableStateOf(2) }
+    var frameGenFlowScale by remember { mutableStateOf(70) }
 
     LaunchedEffect(openPane, inputControlsRefreshToken) {
         if (openPane == inputControlsKey) {
@@ -303,6 +334,16 @@ private fun XServerDrawerContent(
             screenGamma = screenEffectHandler.getGamma()
             screenFXAA = screenEffectHandler.isFXAAEnabled()
             screenCRT = screenEffectHandler.isCRTShaderEnabled()
+        }
+    }
+
+    LaunchedEffect(openPane, frameGenRefreshToken) {
+        if (openPane == frameGenKey) {
+            frameGenAvailable = frameGenHandler.isAvailable()
+            frameGenEnabled = frameGenHandler.isEnabled()
+            frameGenTargetRate = frameGenHandler.getTargetRate()
+            frameGenMultiplier = frameGenHandler.getMultiplier()
+            frameGenFlowScale = frameGenHandler.getFlowScale()
         }
     }
 
@@ -336,6 +377,7 @@ private fun XServerDrawerContent(
                                 when (item.itemId) {
                                     R.id.menu_item_input_controls -> openPane = inputControlsKey
                                     R.id.menu_item_screen_effect -> openPane = screenEffectKey
+                                    R.id.menu_item_frame_generation -> openPane = frameGenKey
                                     else -> listener.onActionSelected(item.itemId)
                                 }
                             },
@@ -406,6 +448,36 @@ private fun XServerDrawerContent(
                                     onAddProfileClick = { screenEffectHandler.onAddProfileClick() },
                                     onRemoveProfileClick = { screenEffectHandler.onRemoveProfileClick() },
                                     onResetClick = { screenEffectHandler.onResetClick() },
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                )
+                            }
+
+                            frameGenKey -> {
+                                FrameGenPaneContent(
+                                    available = frameGenAvailable,
+                                    enabled = frameGenEnabled,
+                                    targetRate = frameGenTargetRate,
+                                    multiplier = frameGenMultiplier,
+                                    flowScale = frameGenFlowScale,
+                                    onEnabledChanged = { enabled ->
+                                        frameGenEnabled = enabled
+                                        frameGenHandler.onEnabledChanged(enabled)
+                                    },
+                                    onTargetRateChanged = { value ->
+                                        frameGenTargetRate = value
+                                        frameGenHandler.onTargetRateChanged(value)
+                                    },
+                                    onMultiplierChanged = { value ->
+                                        frameGenMultiplier = value
+                                        frameGenHandler.onMultiplierChanged(value)
+                                    },
+                                    onFlowScaleChanged = { value ->
+                                        frameGenFlowScale = value
+                                        frameGenHandler.onFlowScaleChanged(value)
+                                    },
                                     modifier =
                                         Modifier
                                             .weight(1f)
@@ -1413,5 +1485,155 @@ private fun ScreenEffectResetButton(onClick: () -> Unit) {
             fontSize = (11f * paneScale).sp,
             fontWeight = FontWeight.Bold,
         )
+    }
+}
+
+private fun flowScaleText(context: Context, value: Int): String =
+    when {
+        value <= 25 -> context.getString(R.string.frame_generation_flow_low)
+        value <= 50 -> context.getString(R.string.frame_generation_flow_medium)
+        value <= 75 -> context.getString(R.string.frame_generation_flow_high)
+        else -> context.getString(R.string.frame_generation_flow_ultra)
+    }
+
+@Composable
+private fun FrameGenPaneContent(
+    available: Boolean,
+    enabled: Boolean,
+    targetRate: Int,
+    multiplier: Int,
+    flowScale: Int,
+    onEnabledChanged: (Boolean) -> Unit,
+    onTargetRateChanged: (Int) -> Unit,
+    onMultiplierChanged: (Int) -> Unit,
+    onFlowScaleChanged: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+
+    val targetRateOptions = listOf(0, 60, 90, 120, 144)
+    val multiplierOptions = listOf(2, 3, 4)
+    val flowScaleOptions = listOf(25, 50, 75, 100)
+
+    val targetRateLabels = targetRateOptions.map { it to if (it > 0) "$it Hz" else context.getString(R.string.frame_generation_target_off) }
+    val multiplierLabels = multiplierOptions.map { it to "${it}x" }
+    val flowScaleLabels = flowScaleOptions.map { it to flowScaleText(context, it) }
+
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = (10f * paneScale).dp, vertical = (10f * paneScale).dp),
+        verticalArrangement = Arrangement.spacedBy((10f * paneScale).dp),
+    ) {
+        InputControlsToggleRow(
+            label = context.getString(R.string.frame_generation_enable),
+            checked = enabled,
+            onCheckedChange = onEnabledChanged,
+        )
+
+        if (enabled) {
+            FrameGenOptionRow(
+                label = context.getString(R.string.frame_generation_target_rate),
+                selectedText = if (targetRate > 0) "$targetRate Hz" else context.getString(R.string.frame_generation_target_off),
+                options = targetRateLabels,
+                onSelected = onTargetRateChanged,
+            )
+            FrameGenOptionRow(
+                label = context.getString(R.string.frame_generation_multiplier),
+                selectedText = "${multiplier}x",
+                options = multiplierLabels,
+                onSelected = onMultiplierChanged,
+            )
+            FrameGenOptionRow(
+                label = context.getString(R.string.frame_generation_flow_scale),
+                selectedText = flowScaleText(context, flowScale),
+                options = flowScaleLabels,
+                onSelected = onFlowScaleChanged,
+            )
+        }
+
+        if (!available) {
+            Text(
+                text = context.getString(R.string.frame_generation_unavailable),
+                color = DrawerTextSecondary,
+                fontSize = (12f * paneScale).sp,
+                lineHeight = (16f * paneScale).sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrameGenOptionRow(
+    label: String,
+    selectedText: String,
+    options: List<Pair<Int, String>>,
+    onSelected: (Int) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    var expanded by remember { mutableStateOf(false) }
+
+    val cornerRadius = (12f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) PaneInnerPressed else PaneInnerResting,
+        animationSpec = tween(140),
+        label = "frameGenOptionBg",
+    )
+
+    Box {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(bgColor)
+                    .border(1.dp, RestingCardBorder, shape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                    ) { expanded = true }
+                    .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = DrawerTextPrimary,
+                fontSize = (13f * paneScale).sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = selectedText,
+                color = DrawerAccent,
+                fontSize = (13f * paneScale).sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Icon(
+                imageVector = Icons.Outlined.ArrowDropDown,
+                contentDescription = null,
+                tint = DrawerTextSecondary,
+                modifier = Modifier.size((22f * paneScale).dp),
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    onClick = {
+                        onSelected(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
     }
 }

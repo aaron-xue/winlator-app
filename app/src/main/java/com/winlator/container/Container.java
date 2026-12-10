@@ -31,6 +31,9 @@ public class Container {
     public static final byte STARTUP_SELECTION_AGGRESSIVE = 2;
     public static final byte MAX_DRIVE_LETTERS = 8;
     public static final int CONFIG_VERSION = 1;
+    public static final String DEFAULT_FRAME_GENERATION = "1";
+    public static final String DEFAULT_FRAME_GENERATION_MULTIPLIER = "2";
+    public static final String DEFAULT_FRAME_GENERATION_FLOW_SCALE = "75";
     public final int id;
     private String name;
     private String screenSize = DEFAULT_SCREEN_SIZE;

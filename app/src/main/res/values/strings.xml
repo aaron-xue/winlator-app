@@ -289,6 +289,17 @@
     <string name="color_adjustment">Color Adjustment</string>
     <string name="reset">Reset</string>
     <string name="enable_crt_shader">Enable CRT Shader</string>
+    <string name="frame_generation">Frame Generation</string>
+    <string name="frame_generation_enable">Enable Frame Generation</string>
+    <string name="frame_generation_target_rate">Target Frame Rate</string>
+    <string name="frame_generation_target_off">Off</string>
+    <string name="frame_generation_multiplier">Multiplier</string>
+    <string name="frame_generation_flow_scale">Flow Scale</string>
+    <string name="frame_generation_flow_low">Low</string>
+    <string name="frame_generation_flow_medium">Medium</string>
+    <string name="frame_generation_flow_high">High</string>
+    <string name="frame_generation_flow_ultra">Ultra</string>
+    <string name="frame_generation_unavailable">Requires a compatible GPU and the bundled Lossless Scaling shaders.</string>
     <string name="open_directory">Open Directory</string>
     <string name="locations">Locations</string>
     <string name="downloads">Downloads</string>

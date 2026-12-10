@@ -96,10 +96,15 @@ import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
+import com.winlator.ui.XServerDrawerFrameGenHandler;
 import com.winlator.ui.XServerDrawerInputControlsHandler;
 import com.winlator.ui.XServerDrawerMenuKt;
 import com.winlator.ui.XServerDrawerRevealController;
 import com.winlator.ui.XServerDrawerScreenEffectHandler;
+import com.winlator.renderer.framegen.FrameGen;
+import com.winlator.renderer.framegen.FrameGenGlSurface;
+import com.winlator.renderer.framegen.FrameGenOptions;
+import com.winlator.renderer.lsfg.LosslessScaling;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -151,6 +156,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private View pausedOverlay;
     private ResumeOrbView resumeOrb;
     private boolean sessionSuspended = false;
+    private static final int FRAME_GEN_DEFAULT_MULTIPLIER = 2;
+    private static final int FRAME_GEN_DEFAULT_FLOW_SCALE = 70;
+    private boolean frameGenAttached = false;
+    private String frameGenDriverName;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -351,6 +360,68 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     resetScreenEffects();
                     saveScreenEffectProfile();
                     drawerRevealController.notifyScreenEffectChanged();
+                }
+            },
+            new XServerDrawerFrameGenHandler() {
+                @Override
+                public boolean isAvailable() {
+                    return LosslessScaling.isInstalled(XServerDisplayActivity.this);
+                }
+
+                @Override
+                public boolean isEnabled() {
+                    return preferences.getBoolean("frame_generation_enabled", false);
+                }
+
+                @Override
+                public int getTargetRate() {
+                    return preferences.getInt("frame_generation_target_rate", 0);
+                }
+
+                @Override
+                public int getMultiplier() {
+                    return preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER);
+                }
+
+                @Override
+                public int getFlowScale() {
+                    return preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE);
+                }
+
+                @Override
+                public void onEnabledChanged(boolean enabled) {
+                    preferences.edit().putBoolean("frame_generation_enabled", enabled).apply();
+                    applyFrameGeneration();
+                }
+
+                @Override
+                public void onTargetRateChanged(int value) {
+                    preferences.edit().putInt("frame_generation_target_rate", value).apply();
+                    FrameGen.reconfigure(
+                        preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
+                        value,
+                        preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
+                    );
+                }
+
+                @Override
+                public void onMultiplierChanged(int value) {
+                    preferences.edit().putInt("frame_generation_multiplier", value).apply();
+                    FrameGen.reconfigure(
+                        value,
+                        preferences.getInt("frame_generation_target_rate", 0),
+                        preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
+                    );
+                }
+
+                @Override
+                public void onFlowScaleChanged(int value) {
+                    preferences.edit().putInt("frame_generation_flow_scale", value).apply();
+                    FrameGen.reconfigure(
+                        preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
+                        preferences.getInt("frame_generation_target_rate", 0),
+                        value
+                    );
                 }
             }
         );
@@ -603,6 +674,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        FrameGenGlSurface.INSTANCE.detach();
+        FrameGen.release();
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
@@ -827,6 +900,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         winHandler.start();
         envVars.clear();
+        frameGenDriverName = graphicsDriverConfig[0].get("adrenotoolsDriver");
         graphicsDriver = null;
         dxwrapperConfig = null;
         graphicsDriverConfig = null;
@@ -885,6 +959,114 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+
+        syncFrameGenConfigFromShortcut();
+        initFrameGeneration();
+    }
+
+    private void syncFrameGenConfigFromShortcut() {
+        String enabled = Container.DEFAULT_FRAME_GENERATION;
+        String multiplier = Container.DEFAULT_FRAME_GENERATION_MULTIPLIER;
+        String flowScale = Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE;
+
+        if (container != null) {
+            enabled = container.getExtra("frameGeneration", enabled);
+            multiplier = container.getExtra("frameGenerationMultiplier", multiplier);
+            flowScale = container.getExtra("frameGenerationFlowScale", flowScale);
+        }
+
+        if (shortcut != null) {
+            enabled = shortcut.getExtra("frameGeneration", enabled);
+            multiplier = shortcut.getExtra("frameGenerationMultiplier", multiplier);
+            flowScale = shortcut.getExtra("frameGenerationFlowScale", flowScale);
+        }
+
+        preferences.edit()
+            .putBoolean("frame_generation_enabled", "1".equals(enabled))
+            .putInt("frame_generation_multiplier", parseIntOrDefault(multiplier, FRAME_GEN_DEFAULT_MULTIPLIER))
+            .putInt("frame_generation_flow_scale", parseIntOrDefault(flowScale, FRAME_GEN_DEFAULT_FLOW_SCALE))
+            .apply();
+    }
+
+    private int parseIntOrDefault(String value, int fallback) {
+        try {
+            return Integer.parseInt(value);
+        }
+        catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private void initFrameGeneration() {
+        if (!preferences.getBoolean("frame_generation_enabled", false)) return;
+
+        File cache = ensureLosslessCache();
+        if (cache == null) {
+            AppUtils.showToast(this, R.string.frame_generation_unavailable);
+            return;
+        }
+
+        FrameGenOptions options = new FrameGenOptions(
+            true,
+            preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
+            preferences.getInt("frame_generation_target_rate", 0),
+            preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
+            cache.getAbsolutePath(),
+            resolveFrameGenDriverName(),
+            0
+        );
+
+        FrameGen.install(this, options);
+        if (FrameGen.INSTANCE.getRequested()) {
+            frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
+        }
+    }
+
+    private File ensureLosslessCache() {
+        File cache = LosslessScaling.resolveCacheFile(this, true);
+        if (cache != null) return cache;
+
+        int status = LosslessScaling.installBundled(this);
+        if (status != LosslessScaling.STATUS_OK) {
+            AppUtils.showToast(this, R.string.frame_generation_unavailable);
+            return null;
+        }
+        return LosslessScaling.resolveCacheFile(this, true);
+    }
+
+    private String resolveFrameGenDriverName() {
+        String driver = frameGenDriverName;
+        return (driver == null || driver.isEmpty() || driver.equals("System")) ? null : driver;
+    }
+
+    private void applyFrameGeneration() {
+        boolean enabled = preferences.getBoolean("frame_generation_enabled", false);
+
+        if (enabled) {
+            File cache = ensureLosslessCache();
+            if (cache == null) return;
+
+            FrameGenOptions options = new FrameGenOptions(
+                true,
+                preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
+                preferences.getInt("frame_generation_target_rate", 0),
+                preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
+                cache.getAbsolutePath(),
+                resolveFrameGenDriverName(),
+                0
+            );
+            FrameGen.install(this, options);
+
+            if (!frameGenAttached && xServerView != null) {
+                frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
+            }
+            else {
+                FrameGen.setGenerating(true);
+            }
+        }
+        else {
+            FrameGen.setGenerating(false);
+        }
     }
 
     private void openInputControlsSettings() {

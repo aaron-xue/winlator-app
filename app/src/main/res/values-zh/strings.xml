@@ -232,6 +232,17 @@
     <string name="color_adjustment">颜色调节</string>
     <string name="reset">重置</string>
     <string name="enable_crt_shader">启用 CRT 着色器</string>
+    <string name="frame_generation">帧生成</string>
+    <string name="frame_generation_enable">启用帧生成</string>
+    <string name="frame_generation_target_rate">目标帧率</string>
+    <string name="frame_generation_target_off">关闭</string>
+    <string name="frame_generation_multiplier">倍数</string>
+    <string name="frame_generation_flow_scale">画质</string>
+    <string name="frame_generation_flow_low">低</string>
+    <string name="frame_generation_flow_medium">中</string>
+    <string name="frame_generation_flow_high">高</string>
+    <string name="frame_generation_flow_ultra">极高</string>
+    <string name="frame_generation_unavailable">需要兼容的 GPU 和内置的 Lossless Scaling 着色器。</string>
     <string name="open_directory">打开目录</string>
     <string name="locations">位置</string>
     <string name="downloads">下载</string>
