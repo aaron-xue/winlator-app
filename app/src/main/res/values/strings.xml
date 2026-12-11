@@ -234,6 +234,14 @@
     <string name="bring_to_front">Bring to Front</string>
     <string name="options">Options</string>
     <string name="logs">Logs</string>
+    <string name="logs_pause">Pause</string>
+    <string name="logs_resume">Resume</string>
+    <string name="logs_clear">Clear</string>
+    <string name="logs_share">Share</string>
+    <string name="logs_paused">Paused</string>
+    <string name="logs_line_count">%d lines</string>
+    <string name="logs_share_empty">No logs to share</string>
+    <string name="logs_share_failed">Failed to share logs</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
     <string name="box64_logs">Box64 Logs</string>
     <string name="export">Export</string>
