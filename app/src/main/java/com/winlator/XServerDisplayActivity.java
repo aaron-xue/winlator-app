@@ -1076,7 +1076,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         new FrameRating.OutputFrameSource() {
             @Override
             public long getPresentedFrameCount() {
-                return FrameGen.realFrames();
+                return FrameGen.realFrames() + FrameGen.generatedFrames();
             }
 
             @Override
@@ -1110,7 +1110,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
             cache.getAbsolutePath(),
             resolveFrameGenDriverName(),
-            0
+            fpsLimit
         );
 
         FrameGen.install(this, options);
@@ -1154,7 +1154,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
                 cache.getAbsolutePath(),
                 resolveFrameGenDriverName(),
-                0
+                fpsLimit
             );
             FrameGen.install(this, options);
 

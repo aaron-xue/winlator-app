@@ -64,10 +64,7 @@ object FrameGen {
         if (options.usable) FrameGenNative.ensureLoaded()
         synchronized(this) {
             if (refreshRate <= 0f) {
-                refreshRate = when {
-                    options.targetRate > 0 -> options.targetRate.toFloat()
-                    else -> 120f
-                }
+                refreshRate = wantedRate().toFloat()
             }
         }
         notifyState()
