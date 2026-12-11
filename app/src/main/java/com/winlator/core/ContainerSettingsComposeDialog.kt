@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -846,16 +845,20 @@ class ContainerSettingsComposeDialog(
                                         onSelected = { fpsLimitPosition = it },
                                     )
 
-                                    SectionTitle(context.getString(R.string.frame_generation))
-
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clickable { frameGenerationEnabled = !frameGenerationEnabled },
+                                            .padding(top = 16.dp, bottom = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Checkbox(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
-                                        Text(context.getString(R.string.frame_generation_enable), style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            context.getString(R.string.frame_generation),
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Switch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
                                     }
 
                                     DropdownField(

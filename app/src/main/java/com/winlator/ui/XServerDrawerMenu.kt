@@ -1598,7 +1598,7 @@ private fun FrameGenPaneContent(
                 .padding(horizontal = (10f * paneScale).dp, vertical = (10f * paneScale).dp),
         verticalArrangement = Arrangement.spacedBy((10f * paneScale).dp),
     ) {
-        InputControlsToggleRow(
+        HudSwitchRow(
             label = context.getString(R.string.frame_generation_enable),
             checked = enabled,
             onCheckedChange = onEnabledChanged,

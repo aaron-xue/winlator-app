@@ -1,5 +1,8 @@
 package com.winlator.ui
 
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ImageSpan
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.winlator.R
 
 private data class NavItem(val id: Int, val icon: Int, val label: Int)
@@ -112,16 +116,52 @@ private fun MainToolbar(
                     setBackgroundColor(background.toArgb())
                     setTitleTextColor(contentColor.toArgb())
                 }
-                val contentInset = (16f * context.resources.displayMetrics.density).toInt()
-                setContentInsetsAbsolute(contentInset, contentInset)
-                onToolbarReady(this)
+                val density = context.resources.displayMetrics.density
+                val contentInset = (16f * density).toInt()
+                val startInset = ((if (showSettings) 16f else 20f) * density).toInt()
+                setContentInsetsAbsolute(startInset, contentInset)
                 if (!showSettings) {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    val logoSize = (22f * density).toInt()
+                    val logo = ContextCompat.getDrawable(context, R.drawable.icon_app_logo)?.mutate()?.apply {
+                        setBounds(0, 0, logoSize, logoSize)
+                    }
+                    val titleText = context.getString(R.string.app_name)
+                    val spannable = SpannableStringBuilder("   $titleText")
+                    if (logo != null) {
+                        spannable.setSpan(CenterImageSpan(logo), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    title = spannable
                 }
+                onToolbarReady(this)
             }
         },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+private class CenterImageSpan(drawable: android.graphics.drawable.Drawable) :
+    ImageSpan(drawable, ImageSpan.ALIGN_BASELINE) {
+
+    override fun draw(
+        canvas: android.graphics.Canvas,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: android.graphics.Paint,
+    ) {
+        val d = drawable
+        val fm = paint.fontMetricsInt
+        val transY = y + (fm.ascent + fm.descent) / 2 - d.bounds.height() / 2
+        canvas.save()
+        canvas.translate(x, transY.toFloat())
+        d.draw(canvas)
+        canvas.restore()
+    }
 }
 
 private fun Color.toArgb(): Int = android.graphics.Color.argb(

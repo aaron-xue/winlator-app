@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -549,16 +550,20 @@ class ShortcutSettingsDialog(
                                         onSelected = { fpsLimitPosition = it },
                                     )
 
-                                    SectionTitle(context.getString(R.string.frame_generation))
-
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clickable { frameGenerationEnabled = !frameGenerationEnabled },
+                                            .padding(top = 16.dp, bottom = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Checkbox(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
-                                        Text(context.getString(R.string.frame_generation_enable), style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            context.getString(R.string.frame_generation),
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Switch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
                                     }
 
                                     DropdownField(

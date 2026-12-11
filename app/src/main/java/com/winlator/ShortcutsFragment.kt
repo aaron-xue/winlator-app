@@ -362,6 +362,7 @@ class ShortcutsFragment : Fragment() {
             Text(
                 text = item.name,
                 style = MaterialTheme.typography.displaySmall,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -369,7 +370,7 @@ class ShortcutsFragment : Fragment() {
             Text(
                 text = item.container.name,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.72f),
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
