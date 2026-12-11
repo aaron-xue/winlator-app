@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="settings_text_primary">#F5F9FF</color>
+    <color name="settings_popup_surface">#22202A</color>
+    <color name="settings_popup_surface_edge">#2A2A3A</color>
+</resources>

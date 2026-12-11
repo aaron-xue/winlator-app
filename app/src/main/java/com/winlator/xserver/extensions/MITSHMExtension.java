@@ -7,6 +7,8 @@ import com.winlator.xconnector.XOutputStream;
 import com.winlator.xconnector.XStreamLock;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.GraphicsContext;
+import com.winlator.xserver.Window;
+import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XClient;
 import com.winlator.xserver.XLock;
 import com.winlator.xserver.XServer;
@@ -111,6 +113,11 @@ public class MITSHMExtension extends Extension {
             }
         }
         else drawable.drawImage(srcX, srcY, dstX, dstY, srcWidth, srcHeight, depth, data, totalWidth, totalHeight);
+
+        Window window = xServer.windowManager.getWindow(drawableId);
+        if (window != null) {
+            xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.MIT_SHM, 0);
+        }
     }
 
     private void createPixmap(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {

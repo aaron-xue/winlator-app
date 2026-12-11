@@ -97,6 +97,7 @@ import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
 import com.winlator.ui.XServerDrawerFrameGenHandler;
+import com.winlator.ui.XServerDrawerHudHandler;
 import com.winlator.ui.XServerDrawerInputControlsHandler;
 import com.winlator.ui.XServerDrawerMenuKt;
 import com.winlator.ui.XServerDrawerRevealController;
@@ -151,6 +152,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     public int frameRatingWindowId = -1;
+    private boolean effectiveShowFPS = false;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
     private View pausedOverlay;
@@ -423,6 +425,59 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         value
                     );
                 }
+            },
+            new XServerDrawerHudHandler() {
+                @Override
+                public boolean isEnabled() {
+                    return effectiveShowFPS;
+                }
+
+                @Override
+                public float getScale() {
+                    return frameRating != null ? frameRating.getHudScale() : 1.0f;
+                }
+
+                @Override
+                public float getAlpha() {
+                    return frameRating != null ? frameRating.getHudAlpha() : 1.0f;
+                }
+
+                @Override
+                public boolean isElementEnabled(int index) {
+                    return frameRating != null && frameRating.isElementEnabled(index);
+                }
+
+                @Override
+                public void onEnabledChanged(boolean enabled) {
+                    if (frameRating == null) {
+                        frameRating = new FrameRating(XServerDisplayActivity.this);
+                        frameRating.loadPersistedElements();
+                        frameRating.setVisibility(View.GONE);
+                        ((FrameLayout) findViewById(R.id.FLXServerDisplay)).addView(frameRating);
+                    }
+                    frameRating.setVisibility(enabled ? View.VISIBLE : View.GONE);
+                    effectiveShowFPS = enabled;
+                    preferences.edit().putBoolean("fps_monitor_enabled", enabled).apply();
+                    if (enabled) syncFrameRatingWithExistingWindows();
+                }
+
+                @Override
+                public void onScaleChanged(float value) {
+                    if (frameRating != null) frameRating.setHudScale(value);
+                }
+
+                @Override
+                public void onAlphaChanged(float value) {
+                    if (frameRating != null) frameRating.setHudAlpha(value);
+                }
+
+                @Override
+                public void onElementChanged(int index, boolean enabled) {
+                    if (frameRating != null) {
+                        frameRating.toggleElement(index, enabled);
+                        frameRating.persistHudPreferences();
+                    }
+                }
             }
         );
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
@@ -518,8 +573,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final boolean[] flags = {false, shortcut != null || getIntent().hasExtra("exec_path")};
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
-            public void onUpdateWindowContent(Window window) {
-                if (window.id == frameRatingWindowId) frameRating.update();
+            public void onFramePresented(Window window, WindowManager.FrameSource source, int serial) {
+                if (shouldRecordFpsFrame(window, source)) {
+                    frameRating.recordGameFrame(source == WindowManager.FrameSource.PRESENT, serial);
+                }
             }
 
             @Override
@@ -837,7 +894,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
 
         if (container != null) {
-            if (container.getHUDMode() == FrameRating.Mode.FULL.ordinal()) envVars.put("X11_WND_GPU_INFO", "1");
+            if (preferences.getBoolean("fps_monitor_enabled", false)) envVars.put("X11_WND_GPU_INFO", "1");
 
             String desktopName = shortcut != null || getIntent().hasExtra("exec_path") ? "nogui" : "shell";
             String guestExecutable = "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+getWineStartCommand();
@@ -942,12 +999,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
 
-        if (container != null && container.getHUDMode() != FrameRating.Mode.DISABLED.ordinal()) {
-            frameRating = new FrameRating(this);
-            frameRating.setMode(FrameRating.Mode.values()[container.getHUDMode()]);
-            frameRating.setVisibility(View.GONE);
-            rootView.addView(frameRating);
-        }
+        effectiveShowFPS = preferences.getBoolean("fps_monitor_enabled", false);
+        frameRating = new FrameRating(this);
+        frameRating.loadPersistedElements();
+        frameRating.setVisibility(effectiveShowFPS ? View.VISIBLE : View.GONE);
+        rootView.addView(frameRating);
 
         if (shortcut != null) {
             String controlsProfile = shortcut.getExtra("controlsProfile");
@@ -1622,29 +1678,82 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (frameRating == null) return;
         if (visible) {
             if (window.id == frameRatingWindowId) return;
-            Window child = window.getChildAt(0);
-            boolean viewable = window.attributes.isMapped() && window.getWidth() >= ScreenInfo.MIN_WIDTH && window.getHeight() >= ScreenInfo.MIN_HEIGHT;
-            Window frameRatingWindow = null;
-            if (viewable && (window.isSurface() || (child != null && child.isSurface()))) {
-                frameRatingWindow = window.isSurface() ? window : child;
-            }
-            else if (window.isSurface() && !window.isApplicationWindow()) {
-                Window parent = window.getParent();
-                if (parent != null && parent.isApplicationWindow() && !parent.isSurface()) frameRatingWindow = window;
-            }
-
+            Window frameRatingWindow = findFrameRatingWindow(window);
             if (frameRatingWindow != null) {
-                if (frameRating.getMode() == FrameRating.Mode.FULL) {
-                    Property gpuInfo = frameRatingWindow.getProperty(Atom._NET_WM_GPU_INFO);
-                    frameRating.setGPUInfo(gpuInfo != null ? new String(gpuInfo.data.array()) : "N/A");
-                }
                 frameRatingWindowId = frameRatingWindow.id;
                 frameRating.reset();
+                if (effectiveShowFPS) {
+                    runOnUiThread(() -> frameRating.setVisibility(View.VISIBLE));
+                }
             }
         }
         else if (window.id == frameRatingWindowId) {
             frameRatingWindowId = -1;
             runOnUiThread(() -> frameRating.setVisibility(View.GONE));
+        }
+    }
+
+    private Window findFrameRatingWindow(Window window) {
+        Window child = window.getChildAt(0);
+        boolean viewable = window.attributes.isMapped() && window.getWidth() >= ScreenInfo.MIN_WIDTH && window.getHeight() >= ScreenInfo.MIN_HEIGHT;
+        if (viewable && (window.isSurface() || (child != null && child.isSurface()))) {
+            return window.isSurface() ? window : child;
+        }
+        if (window.isSurface() && !window.isApplicationWindow()) {
+            Window parent = window.getParent();
+            if (parent != null && parent.isApplicationWindow() && !parent.isSurface()) return window;
+        }
+        return null;
+    }
+
+    private boolean shouldRecordFpsFrame(Window window, WindowManager.FrameSource source) {
+        if (!effectiveShowFPS || frameRating == null || window == null) return false;
+        if (source == WindowManager.FrameSource.UNKNOWN) return false;
+        if (frameRatingWindowId == window.id) return true;
+        if (isRelatedToFrameRatingWindow(window)) return true;
+        return frameRatingWindowId == -1 || isLikelyGameFrameWindow(window);
+    }
+
+    private boolean isRelatedToFrameRatingWindow(Window window) {
+        if (xServer == null || frameRatingWindowId == -1 || window == null) return false;
+        Window target = xServer.windowManager.getWindow(frameRatingWindowId);
+        if (target == null) return false;
+
+        Window cursor = window;
+        while (cursor != null) {
+            if (cursor == target) return true;
+            cursor = cursor.getParent();
+        }
+
+        cursor = target;
+        while (cursor != null) {
+            if (cursor == window) return true;
+            cursor = cursor.getParent();
+        }
+
+        return false;
+    }
+
+    private boolean isLikelyGameFrameWindow(Window window) {
+        if (xServer == null || window == null || window == xServer.windowManager.rootWindow) return false;
+        if (!window.isInputOutput() || !window.attributes.isMapped()) return false;
+        int area = window.getWidth() * window.getHeight();
+        int screenArea = xServer.screenInfo.width * xServer.screenInfo.height;
+        return window.isApplicationWindow() || area >= Math.max(1, screenArea / 4);
+    }
+
+    private void syncFrameRatingWithExistingWindows() {
+        if (frameRating == null || xServer == null) return;
+        for (Window window : xServer.windowManager.getWindows()) {
+            if (window.id == xServer.windowManager.rootWindow.id) continue;
+            Window frameRatingWindow = findFrameRatingWindow(window);
+            if (frameRatingWindow != null) {
+                if (frameRatingWindow.id != frameRatingWindowId) {
+                    frameRatingWindowId = frameRatingWindow.id;
+                    frameRating.reset();
+                }
+                return;
+            }
         }
     }
 

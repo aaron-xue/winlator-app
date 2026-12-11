@@ -12,6 +12,7 @@ import com.winlator.xconnector.XStreamLock;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.Pixmap;
 import com.winlator.xserver.Window;
+import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XClient;
 import com.winlator.xserver.XLock;
 import com.winlator.xserver.XServer;
@@ -99,6 +100,7 @@ public class DRI3Extension extends Extension {
 
         int fd = inputStream.getAncillaryFd();
         pixmapFromFd(client, pixmapId, width, height, stride, 0, depth, fd, size);
+        xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.DRI3_BUFFER, 0);
     }
 
     private void bufferFromPixmap(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
@@ -156,6 +158,7 @@ public class DRI3Extension extends Extension {
         int fd = inputStream.getAncillaryFd();
         long size = (long)stride * height;
         pixmapFromFd(client, pixmapId, width, height, stride, offset, depth, fd, size);
+        xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.DRI3_BUFFER, 0);
     }
 
     private void pixmapFromFd(XClient client, int pixmapId, short width, short height, int stride, int offset, byte depth, int fd, long size)  throws IOException, XRequestError {

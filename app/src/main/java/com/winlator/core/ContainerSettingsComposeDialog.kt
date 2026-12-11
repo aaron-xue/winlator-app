@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,9 +26,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +83,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.preference.PreferenceManager
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.R
@@ -112,6 +118,10 @@ class ContainerSettingsComposeDialog(
     private val activity: Activity,
     private val containerId: Int,
 ) {
+    companion object {
+        private const val DEFAULT_HUD_ELEMENTS_MASK = 0x2FF
+    }
+
     private val manager = ContainerManager(activity)
     private val preloaderDialog = PreloaderDialog(activity)
 
@@ -120,6 +130,60 @@ class ContainerSettingsComposeDialog(
     private var onDismissCallback: (() -> Unit)? = null
 
     private val isEditMode: Boolean get() = container != null
+
+    private val hudElementOrder = listOf(1, 2, 3, 8, 4, 5, 6, 0, 7, 9)
+
+    private fun hudElementLabel(index: Int): String =
+        when (index) {
+            0 -> activity.getString(R.string.hud_element_fps)
+            1 -> activity.getString(R.string.hud_element_renderer)
+            2 -> activity.getString(R.string.hud_element_gpu)
+            3 -> activity.getString(R.string.hud_element_cpu)
+            4 -> activity.getString(R.string.hud_element_ram)
+            5 -> activity.getString(R.string.hud_element_battery)
+            6 -> activity.getString(R.string.hud_element_temp)
+            7 -> activity.getString(R.string.hud_element_graph)
+            8 -> activity.getString(R.string.hud_element_cpu_temp)
+            9 -> activity.getString(R.string.hud_element_time)
+            else -> ""
+        }
+
+    @Composable
+    private fun HudElementChip(
+        label: String,
+        checked: Boolean,
+        onClick: () -> Unit,
+    ) {
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            modifier =
+                Modifier
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        1.dp,
+                        if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape,
+                    )
+                    .clickable { onClick() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) MaterialTheme.colorScheme.primary else Color(0x1A000000)),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 
     fun show(onDismiss: (() -> Unit)? = null) {
         onDismissCallback = onDismiss
@@ -183,6 +247,7 @@ class ContainerSettingsComposeDialog(
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun SettingsContent(onClose: () -> Unit) {
         val context = activity
@@ -191,7 +256,6 @@ class ContainerSettingsComposeDialog(
 
         val screenSizeOptions = context.resources.getStringArray(R.array.screen_size_entries).toList()
         val audioDriverOptions = context.resources.getStringArray(R.array.audio_driver_entries).toList()
-        val hudModeOptions = context.resources.getStringArray(R.array.hud_mode_entries).toList()
         val startupSelectionOptions = context.resources.getStringArray(R.array.startup_selection_entries).toList()
         val desktopBackgroundTypeOptions = context.resources.getStringArray(R.array.desktop_background_type_entries).toList()
         val systemFontOptions = context.resources.getStringArray(R.array.system_font_entries).toList()
@@ -259,9 +323,34 @@ class ContainerSettingsComposeDialog(
             }
         }
 
-        // HUD mode
-        var hudModePosition by remember {
-            mutableStateOf(if (isEditMode) (currentContainer?.getHUDMode()?.toInt() ?: 0) else FrameRating.Mode.DISABLED.ordinal)
+        // HUD
+        var hudEnabled by remember {
+            mutableStateOf(MmkvPreferences.getDefault().getBoolean("fps_monitor_enabled", false))
+        }
+        val hudPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+        val hudScaleSeekBar = remember {
+            SeekBar(context).apply {
+                setMinValue(50f)
+                setMaxValue(200f)
+                setStep(10f)
+                setSuffix("%")
+                setValue(hudPreferences.getFloat(FrameRating.PREF_HUD_SCALE, 1.0f) * 100f)
+            }
+        }
+        val hudAlphaSeekBar = remember {
+            SeekBar(context).apply {
+                setMinValue(20f)
+                setMaxValue(100f)
+                setStep(5f)
+                setSuffix("%")
+                setValue(hudPreferences.getFloat(FrameRating.PREF_HUD_ALPHA, 1.0f) * 100f)
+            }
+        }
+        val hudElements = remember {
+            val mask = hudPreferences.getInt(FrameRating.PREF_HUD_ELEMENTS, DEFAULT_HUD_ELEMENTS_MASK)
+            mutableStateListOf<Boolean>().apply {
+                for (i in 0..9) add((mask and (1 shl i)) != 0)
+            }
         }
 
         // Frame generation
@@ -474,7 +563,8 @@ class ContainerSettingsComposeDialog(
             val audioDriver = StringUtils.parseIdentifier(audioDriverOptions[audioDriverPosition])
             val winComponentsStr = getWinComponents()
             val drivesStr = getDrives()
-            val hudMode = hudModePosition.toByte()
+            var hudElementsMask = 0
+            for (i in 0..9) if (hudElements[i]) hudElementsMask = hudElementsMask or (1 shl i)
             val cpuList = cpuListView.getCheckedCPUListAsString()
             val cpuListWoW64 = cpuListViewWoW64.getCheckedCPUListAsString()
             val startupSelection = startupSelectionPosition.toByte()
@@ -483,6 +573,13 @@ class ContainerSettingsComposeDialog(
             val frameGeneration = if (frameGenerationEnabled) "1" else "0"
             val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
             val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
+
+            hudPreferences.edit()
+                .putFloat(FrameRating.PREF_HUD_SCALE, hudScaleSeekBar.getValue() / 100f)
+                .putFloat(FrameRating.PREF_HUD_ALPHA, hudAlphaSeekBar.getValue() / 100f)
+                .putInt(FrameRating.PREF_HUD_ELEMENTS, hudElementsMask)
+                .apply()
+            MmkvPreferences.getDefault().edit().putBoolean("fps_monitor_enabled", hudEnabled).apply()
 
             if (isEditMode) {
                 val c = currentContainer ?: return
@@ -499,7 +596,6 @@ class ContainerSettingsComposeDialog(
                 c.audioDriverConfig = audioDriverConfig
                 c.winComponents = winComponentsStr
                 c.drives = drivesStr
-                c.setHUDMode(hudMode)
                 c.startupSelection = startupSelection
                 c.box64Preset = box64Preset
                 c.desktopTheme = desktopThemeStr
@@ -529,7 +625,6 @@ class ContainerSettingsComposeDialog(
                 data.put("audioDriverConfig", audioDriverConfig)
                 data.put("wincomponents", winComponentsStr)
                 data.put("drives", drivesStr)
-                data.put("hudMode", hudMode)
                 data.put("startupSelection", startupSelection)
                 data.put("box64Preset", box64Preset)
                 data.put("desktopTheme", desktopThemeStr)
@@ -690,12 +785,47 @@ class ContainerSettingsComposeDialog(
                                         }
                                     }
 
-                                    DropdownField(
-                                        label = context.getString(R.string.hud_mode),
-                                        options = hudModeOptions,
-                                        selectedIndex = hudModePosition,
-                                        onSelected = { hudModePosition = it },
-                                    )
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                            .clickable { hudEnabled = !hudEnabled }
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            context.getString(R.string.hud_enable),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Switch(checked = hudEnabled, onCheckedChange = { hudEnabled = it })
+                                    }
+
+                                    if (hudEnabled) {
+                                        FieldLabel(context.getString(R.string.hud_scale))
+                                        AndroidViewWrap(hudScaleSeekBar)
+
+                                        FieldLabel(context.getString(R.string.hud_opacity))
+                                        AndroidViewWrap(hudAlphaSeekBar)
+
+                                        FieldLabel(context.getString(R.string.hud_elements))
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            hudElementOrder.forEach { index ->
+                                                HudElementChip(
+                                                    label = hudElementLabel(index),
+                                                    checked = hudElements[index],
+                                                    onClick = { hudElements[index] = !hudElements[index] },
+                                                )
+                                            }
+                                        }
+                                    }
 
                                     SectionTitle(context.getString(R.string.frame_generation))
 

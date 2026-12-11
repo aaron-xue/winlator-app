@@ -305,9 +305,7 @@
     <string name="controls_profile">控制配置文件</string>
     <string name="do_you_want_to_reset_configurations">是否重置配置？</string>
     <string name="the_settings_have_been_changed_do_you_want_to_restart_the_app">设置已更改，是否重启应用？</string>
-    <string name="hud_mode">HUD 模式</string>
-    <string name="simple_fps">简洁（FPS）</string>
-    <string name="full">完整</string>
+    <string name="hud_enable">启用 HUD</string>
     <string name="renderer">渲染器</string>
     <string name="default_no_override">默认（不覆盖）</string>
     <string name="fgs_notification_channel_desc">让 Winlator 在后台运行，以免 Wine 会话被 Android 的后台进程管理中断。</string>
@@ -377,4 +375,27 @@
         <item quantity="other">%d 个文件</item>
     </plurals>
     <string name="resume_session">继续</string>
+    <string name="session_drawer_hud">性能面板</string>
+    <string name="hud_scale">HUD 大小</string>
+    <string name="hud_opacity">HUD 透明度</string>
+    <string name="hud_element_fps">帧率</string>
+    <string name="hud_element_renderer">渲染器</string>
+    <string name="hud_element_gpu">GPU</string>
+    <string name="hud_element_cpu">CPU</string>
+    <string name="hud_element_ram">内存</string>
+    <string name="hud_element_battery">电池</string>
+    <string name="hud_element_temp">温度</string>
+    <string name="hud_element_graph">帧时间曲线</string>
+    <string name="hud_element_cpu_temp">CPU 温度</string>
+    <string name="hud_element_time">时间</string>
+    <string name="hud_elements">显示元素</string>
+    <string name="hud_position_menu_title">HUD 位置</string>
+    <string name="hud_position_top_left">左上</string>
+    <string name="hud_position_top_center">上中</string>
+    <string name="hud_position_top_right">右上</string>
+    <string name="hud_position_left_center">左中</string>
+    <string name="hud_position_right_center">右中</string>
+    <string name="hud_position_bottom_left">左下</string>
+    <string name="hud_position_bottom_center">下中</string>
+    <string name="hud_position_bottom_right">右下</string>
 </resources>

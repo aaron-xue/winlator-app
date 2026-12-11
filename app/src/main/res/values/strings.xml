@@ -363,9 +363,7 @@
     <string name="controls_profile">Controls Profile</string>
     <string name="do_you_want_to_reset_configurations">Do you want to reset the configurations?</string>
     <string name="the_settings_have_been_changed_do_you_want_to_restart_the_app">The settings have been changed. Do you want to restart the app?</string>
-    <string name="hud_mode">HUD Mode</string>
-    <string name="simple_fps">Simple (FPS)</string>
-    <string name="full">Full</string>
+    <string name="hud_enable">Enable HUD</string>
     <string name="ddraw_wrapper" translatable="false">DDraw Wrapper</string>
     <string name="renderer">Renderer</string>
     <string name="default_no_override">Default (No override)</string>
@@ -436,4 +434,27 @@
         <item quantity="other">%d files</item>
     </plurals>
     <string name="resume_session">Resume</string>
+    <string name="session_drawer_hud">HUD</string>
+    <string name="hud_scale">HUD Size</string>
+    <string name="hud_opacity">HUD Opacity</string>
+    <string name="hud_element_fps">FPS</string>
+    <string name="hud_element_renderer">Renderer</string>
+    <string name="hud_element_gpu">GPU</string>
+    <string name="hud_element_cpu">CPU</string>
+    <string name="hud_element_ram">RAM</string>
+    <string name="hud_element_battery">Battery</string>
+    <string name="hud_element_temp">Temp</string>
+    <string name="hud_element_graph">Frame Graph</string>
+    <string name="hud_element_cpu_temp">CPU Temp</string>
+    <string name="hud_element_time">Time</string>
+    <string name="hud_elements">Elements</string>
+    <string name="hud_position_menu_title">HUD Position</string>
+    <string name="hud_position_top_left">Top Left</string>
+    <string name="hud_position_top_center">Top Center</string>
+    <string name="hud_position_top_right">Top Right</string>
+    <string name="hud_position_left_center">Left Center</string>
+    <string name="hud_position_right_center">Right Center</string>
+    <string name="hud_position_bottom_left">Bottom Left</string>
+    <string name="hud_position_bottom_center">Bottom Center</string>
+    <string name="hud_position_bottom_right">Bottom Right</string>
 </resources>

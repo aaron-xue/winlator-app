@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
@@ -65,6 +67,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -151,11 +155,23 @@ abstract class XServerDrawerFrameGenHandler {
     open fun onFlowScaleChanged(value: Int) {}
 }
 
+abstract class XServerDrawerHudHandler {
+    open fun isEnabled(): Boolean = false
+    open fun getScale(): Float = 1f
+    open fun getAlpha(): Float = 1f
+    open fun isElementEnabled(index: Int): Boolean = false
+    open fun onEnabledChanged(enabled: Boolean) {}
+    open fun onScaleChanged(value: Float) {}
+    open fun onAlphaChanged(value: Float) {}
+    open fun onElementChanged(index: Int, enabled: Boolean) {}
+}
+
 class XServerDrawerRevealController {
     internal val revealed = mutableStateOf(false)
     internal val inputControlsRefreshToken = mutableStateOf(0)
     internal val screenEffectRefreshToken = mutableStateOf(0)
     internal val frameGenRefreshToken = mutableStateOf(0)
+    internal val hudRefreshToken = mutableStateOf(0)
 
     fun onDrawerOpened() {
         revealed.value = true
@@ -176,6 +192,10 @@ class XServerDrawerRevealController {
     fun notifyFrameGenChanged() {
         frameGenRefreshToken.value++
     }
+
+    fun notifyHudChanged() {
+        hudRefreshToken.value++
+    }
 }
 
 fun setupXServerDrawerComposeView(
@@ -185,6 +205,7 @@ fun setupXServerDrawerComposeView(
     inputControlsHandler: XServerDrawerInputControlsHandler,
     screenEffectHandler: XServerDrawerScreenEffectHandler,
     frameGenHandler: XServerDrawerFrameGenHandler,
+    hudHandler: XServerDrawerHudHandler,
 ): XServerDrawerRevealController {
     val controller = XServerDrawerRevealController()
     val context: Context = composeView.context
@@ -196,6 +217,7 @@ fun setupXServerDrawerComposeView(
             add(XServerDrawerItem(R.id.menu_item_input_controls, context.getString(R.string.input_controls), Icons.Outlined.SportsEsports))
             add(XServerDrawerItem(R.id.menu_item_screen_effect, context.getString(R.string.screen_effect), Icons.Outlined.Tune))
             add(XServerDrawerItem(R.id.menu_item_frame_generation, context.getString(R.string.frame_generation), Icons.Outlined.Bolt))
+            add(XServerDrawerItem(R.id.menu_item_hud, context.getString(R.string.session_drawer_hud), Icons.Outlined.Speed))
         }
 
     val cardItems =
@@ -232,6 +254,8 @@ fun setupXServerDrawerComposeView(
                 screenEffectRefreshToken = controller.screenEffectRefreshToken.value,
                 frameGenHandler = frameGenHandler,
                 frameGenRefreshToken = controller.frameGenRefreshToken.value,
+                hudHandler = hudHandler,
+                hudRefreshToken = controller.hudRefreshToken.value,
             )
         }
     }
@@ -288,6 +312,8 @@ private fun XServerDrawerContent(
     screenEffectRefreshToken: Int,
     frameGenHandler: XServerDrawerFrameGenHandler,
     frameGenRefreshToken: Int,
+    hudHandler: XServerDrawerHudHandler,
+    hudRefreshToken: Int,
 ) {
     val cardsRevealed = remember { mutableStateOf(false) }
     LaunchedEffect(revealed) { cardsRevealed.value = revealed }
@@ -295,6 +321,7 @@ private fun XServerDrawerContent(
     val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
     val screenEffectKey = remember { R.id.menu_item_screen_effect.toString() }
     val frameGenKey = remember { R.id.menu_item_frame_generation.toString() }
+    val hudKey = remember { R.id.menu_item_hud.toString() }
     var openPane by remember { mutableStateOf("menu") }
 
     var inputProfiles by remember { mutableStateOf(listOf<String>()) }
@@ -315,6 +342,11 @@ private fun XServerDrawerContent(
     var frameGenTargetRate by remember { mutableStateOf(0) }
     var frameGenMultiplier by remember { mutableStateOf(2) }
     var frameGenFlowScale by remember { mutableStateOf(70) }
+
+    var hudEnabled by remember { mutableStateOf(false) }
+    var hudScale by remember { mutableStateOf(1f) }
+    var hudAlpha by remember { mutableStateOf(1f) }
+    var hudElements by remember { mutableStateOf(List(10) { false }) }
 
     LaunchedEffect(openPane, inputControlsRefreshToken) {
         if (openPane == inputControlsKey) {
@@ -344,6 +376,15 @@ private fun XServerDrawerContent(
             frameGenTargetRate = frameGenHandler.getTargetRate()
             frameGenMultiplier = frameGenHandler.getMultiplier()
             frameGenFlowScale = frameGenHandler.getFlowScale()
+        }
+    }
+
+    LaunchedEffect(openPane, hudRefreshToken) {
+        if (openPane == hudKey) {
+            hudEnabled = hudHandler.isEnabled()
+            hudScale = hudHandler.getScale()
+            hudAlpha = hudHandler.getAlpha()
+            hudElements = List(10) { hudHandler.isElementEnabled(it) }
         }
     }
 
@@ -378,6 +419,7 @@ private fun XServerDrawerContent(
                                     R.id.menu_item_input_controls -> openPane = inputControlsKey
                                     R.id.menu_item_screen_effect -> openPane = screenEffectKey
                                     R.id.menu_item_frame_generation -> openPane = frameGenKey
+                                    R.id.menu_item_hud -> openPane = hudKey
                                     else -> listener.onActionSelected(item.itemId)
                                 }
                             },
@@ -477,6 +519,35 @@ private fun XServerDrawerContent(
                                     onFlowScaleChanged = { value ->
                                         frameGenFlowScale = value
                                         frameGenHandler.onFlowScaleChanged(value)
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                )
+                            }
+
+                            hudKey -> {
+                                HUDPaneContent(
+                                    enabled = hudEnabled,
+                                    scale = hudScale,
+                                    alpha = hudAlpha,
+                                    elements = hudElements,
+                                    onEnabledChanged = { enabled ->
+                                        hudEnabled = enabled
+                                        hudHandler.onEnabledChanged(enabled)
+                                    },
+                                    onScaleChanged = { value ->
+                                        hudScale = value
+                                        hudHandler.onScaleChanged(value)
+                                    },
+                                    onAlphaChanged = { value ->
+                                        hudAlpha = value
+                                        hudHandler.onAlphaChanged(value)
+                                    },
+                                    onElementChanged = { index, enabled ->
+                                        hudElements = hudElements.toMutableList().also { it[index] = enabled }
+                                        hudHandler.onElementChanged(index, enabled)
                                     },
                                     modifier =
                                         Modifier
@@ -1635,5 +1706,221 @@ private fun FrameGenOptionRow(
                 )
             }
         }
+    }
+}
+
+private val HudElementOrder = listOf(1, 2, 3, 8, 4, 5, 6, 0, 7, 9)
+
+private fun hudElementLabel(context: Context, index: Int): String =
+    when (index) {
+        0 -> context.getString(R.string.hud_element_fps)
+        1 -> context.getString(R.string.hud_element_renderer)
+        2 -> context.getString(R.string.hud_element_gpu)
+        3 -> context.getString(R.string.hud_element_cpu)
+        4 -> context.getString(R.string.hud_element_ram)
+        5 -> context.getString(R.string.hud_element_battery)
+        6 -> context.getString(R.string.hud_element_temp)
+        7 -> context.getString(R.string.hud_element_graph)
+        8 -> context.getString(R.string.hud_element_cpu_temp)
+        9 -> context.getString(R.string.hud_element_time)
+        else -> ""
+    }
+
+@Composable
+private fun HudSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val cornerRadius = (12f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(PaneInnerResting)
+                .border(1.dp, RestingCardBorder, shape)
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = (12f * paneScale).dp, vertical = (3f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = DrawerTextPrimary,
+            fontSize = (13f * paneScale).sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors =
+                SwitchDefaults.colors(
+                    checkedTrackColor = DrawerAccent,
+                    uncheckedTrackColor = PaneInnerPressed,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun HudToggleChip(
+    label: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val paneScale = LocalPaneScale.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState().value
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) PaneInnerPressed else PaneInnerResting,
+        animationSpec = tween(140),
+        label = "hudChipBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) DrawerAccent else RestingCardBorder,
+        animationSpec = tween(140),
+        label = "hudChipBorder",
+    )
+    val cornerRadius = (12f * paneScale).dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val indicatorSize = (10f * paneScale).dp
+
+    Row(
+        modifier =
+            Modifier
+                .clip(shape)
+                .background(bgColor)
+                .border(1.dp, borderColor, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = (10f * paneScale).dp, vertical = (9f * paneScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(indicatorSize)
+                    .clip(CircleShape)
+                    .background(if (checked) DrawerAccent else Color(0x14FFFFFF)),
+        )
+        Spacer(Modifier.width((8f * paneScale).dp))
+        Text(
+            text = label,
+            color = DrawerTextPrimary,
+            fontSize = (13f * paneScale).sp,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HUDPaneContent(
+    enabled: Boolean,
+    scale: Float,
+    alpha: Float,
+    elements: List<Boolean>,
+    onEnabledChanged: (Boolean) -> Unit,
+    onScaleChanged: (Float) -> Unit,
+    onAlphaChanged: (Float) -> Unit,
+    onElementChanged: (Int, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = (10f * paneScale).dp, vertical = (10f * paneScale).dp),
+        verticalArrangement = Arrangement.spacedBy((10f * paneScale).dp),
+    ) {
+        HudSwitchRow(
+            label = context.getString(R.string.hud_enable),
+            checked = enabled,
+            onCheckedChange = onEnabledChanged,
+        )
+
+        if (enabled) {
+            HudSliderGroup(
+                scale = scale,
+                alpha = alpha,
+                onScaleChanged = onScaleChanged,
+                onAlphaChanged = onAlphaChanged,
+            )
+
+            Text(
+                text = context.getString(R.string.hud_elements),
+                color = DrawerTextPrimary,
+                fontSize = (14f * paneScale).sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.3.sp,
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy((8f * paneScale).dp),
+                verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp),
+            ) {
+                HudElementOrder.forEach { index ->
+                    HudToggleChip(
+                        label = hudElementLabel(context, index),
+                        checked = elements.getOrElse(index) { false },
+                        onClick = { onElementChanged(index, !elements.getOrElse(index) { false }) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudSliderGroup(
+    scale: Float,
+    alpha: Float,
+    onScaleChanged: (Float) -> Unit,
+    onAlphaChanged: (Float) -> Unit,
+) {
+    val context = LocalContext.current
+    val paneScale = LocalPaneScale.current
+    val shape = RoundedCornerShape((12f * paneScale).dp)
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(PaneInnerResting)
+                .border(1.dp, RestingCardBorder, shape)
+                .padding(horizontal = (12f * paneScale).dp, vertical = (2f * paneScale).dp),
+    ) {
+        ScreenEffectSliderRow(
+            label = context.getString(R.string.hud_scale),
+            value = scale,
+            valueRange = 0.5f..2.0f,
+            valueText = "${(scale * 100f).roundToInt()}%",
+            minText = "50%",
+            maxText = "200%",
+            onValueChange = onScaleChanged,
+        )
+        ScreenEffectSliderRow(
+            label = context.getString(R.string.hud_opacity),
+            value = alpha,
+            valueRange = 0.2f..1.0f,
+            valueText = "${(alpha * 100f).roundToInt()}%",
+            minText = "20%",
+            maxText = "100%",
+            onValueChange = onAlphaChanged,
+        )
     }
 }

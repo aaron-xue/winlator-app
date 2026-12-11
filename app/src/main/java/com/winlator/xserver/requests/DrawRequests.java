@@ -8,6 +8,7 @@ import com.winlator.xconnector.XStreamLock;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.GraphicsContext;
 import com.winlator.xserver.Window;
+import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XClient;
 import com.winlator.xserver.errors.BadDrawable;
 import com.winlator.xserver.errors.BadGraphicsContext;
@@ -47,11 +48,13 @@ public abstract class DrawRequests {
             throw new UnsupportedOperationException("GC Function other than COPY is not supported.");
         }
 
+        boolean didDraw = false;
         switch (format) {
             case BITMAP:
                 if (leftPad != 0) throw new UnsupportedOperationException("PutImage.leftPad cannot be != 0.");
                 if (depth == 1) {
                     drawable.drawImage((short)0, (short)0, dstX, dstY, width, height, (byte)1, data, width, height);
+                    didDraw = true;
                 }
                 else throw new BadMatch();
                 break;
@@ -61,9 +64,15 @@ public abstract class DrawRequests {
             case Z_PIXMAP:
                 if (leftPad == 0) {
                     drawable.drawImage((short)0, (short)0, dstX, dstY, width, height, depth, data, width, height);
+                    didDraw = true;
                 }
                 else throw new BadMatch();
                 break;
+        }
+
+        Window window = client.xServer.windowManager.getWindow(drawableId);
+        if (window != null && didDraw) {
+            client.xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.PUT_IMAGE, 0);
         }
     }
 

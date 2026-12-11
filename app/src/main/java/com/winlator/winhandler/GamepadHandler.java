@@ -3,6 +3,8 @@ package com.winlator.winhandler;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.input.InputManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
@@ -88,7 +90,7 @@ public class GamepadHandler {
 
     public void start() {
         InputManager inputManager = (InputManager)winHandler.activity.getSystemService(Context.INPUT_SERVICE);
-        if (inputManager != null) inputManager.registerInputDeviceListener(inputDeviceListener, null);
+        if (inputManager != null) inputManager.registerInputDeviceListener(inputDeviceListener, new Handler(Looper.getMainLooper()));
     }
 
     public void stop() {

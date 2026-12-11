@@ -199,6 +199,8 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
             }
             else content.forceUpdate();
         }
+
+        xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.PRESENT, serial);
     }
 
     private void selectInput(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
