@@ -60,6 +60,7 @@ public class InputControlsView extends View {
     private Timer mouseMoveTimer;
     private final PointF mouseMoveOffset = new PointF();
     private boolean showTouchscreenControls = true;
+    private boolean externalControllerConnected = false;
 
     public InputControlsView(Context context) {
         super(context);
@@ -112,7 +113,9 @@ public class InputControlsView extends View {
             if (!profile.isElementsLoaded()) profile.loadElements(this);
             List<ControlElement> elements = profile.getElements();
             if (touchpadView != null && elements.isEmpty()) touchpadView.setPointerButtonRightEnabled(true);
-            if (showTouchscreenControls) for (ControlElement element : elements) element.draw(canvas);
+            if (showTouchscreenControls && !(externalControllerConnected && profile.isVirtualGamepad())) {
+                for (ControlElement element : elements) element.draw(canvas);
+            }
         }
 
         super.onDraw(canvas);
@@ -221,6 +224,12 @@ public class InputControlsView extends View {
 
     public void setShowTouchscreenControls(boolean showTouchscreenControls) {
         this.showTouchscreenControls = showTouchscreenControls;
+        invalidate();
+    }
+
+    public void setExternalControllerConnected(boolean externalControllerConnected) {
+        this.externalControllerConnected = externalControllerConnected;
+        postInvalidate();
     }
 
     private synchronized ControlElement intersectElement(float x, float y) {

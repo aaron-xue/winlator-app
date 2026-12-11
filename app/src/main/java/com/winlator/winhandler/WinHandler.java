@@ -294,6 +294,7 @@ public class WinHandler {
 
     public void stop() {
         running = false;
+        gamepadHandler.stop();
 
         if (socket != null) {
             socket.close();
@@ -435,6 +436,7 @@ public class WinHandler {
         }
 
         running = true;
+        gamepadHandler.start();
         startSendThread();
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
@@ -454,6 +456,11 @@ public class WinHandler {
             }
             catch (IOException e) {}
         });
+    }
+
+    public void handleGamepadHotplug() {
+        if (!initReceived) return;
+        gamepadHandler.handleGamepadHotplug(WINLATOR_BUS_PORT);
     }
 
     public boolean onGenericMotionEvent(MotionEvent event) {

@@ -300,8 +300,6 @@
     <string name="frame_generation_flow_high">High</string>
     <string name="frame_generation_flow_ultra">Ultra</string>
     <string name="frame_generation_unavailable">Requires a compatible GPU and the bundled Lossless Scaling shaders.</string>
-    <string name="sdl2_compat">SDL2 Compatibility</string>
-    <string name="sdl2_compat_enable">Enable SDL2 compatibility (forces SDL2 games to use XInput gamepad)</string>
     <string name="open_directory">Open Directory</string>
     <string name="locations">Locations</string>
     <string name="downloads">Downloads</string>

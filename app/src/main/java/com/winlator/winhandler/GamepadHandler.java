@@ -2,6 +2,7 @@ package com.winlator.winhandler;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.hardware.input.InputManager;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
@@ -42,6 +43,23 @@ public class GamepadHandler {
     private short[] gamepadModelIds;
     private final AtomicBoolean sendingState = new AtomicBoolean();
 
+    private final InputManager.InputDeviceListener inputDeviceListener = new InputManager.InputDeviceListener() {
+        @Override
+        public void onInputDeviceAdded(int deviceId) {
+            onInputDevicesChanged();
+        }
+
+        @Override
+        public void onInputDeviceRemoved(int deviceId) {
+            onInputDevicesChanged();
+        }
+
+        @Override
+        public void onInputDeviceChanged(int deviceId) {
+            onInputDevicesChanged();
+        }
+    };
+
     public static class GamepadModel {
         public final String name;
         public final short vendorId;
@@ -66,6 +84,20 @@ public class GamepadHandler {
 
     public GamepadHandler(WinHandler winHandler) {
         this.winHandler = winHandler;
+    }
+
+    public void start() {
+        InputManager inputManager = (InputManager)winHandler.activity.getSystemService(Context.INPUT_SERVICE);
+        if (inputManager != null) inputManager.registerInputDeviceListener(inputDeviceListener, null);
+    }
+
+    public void stop() {
+        InputManager inputManager = (InputManager)winHandler.activity.getSystemService(Context.INPUT_SERVICE);
+        if (inputManager != null) inputManager.unregisterInputDeviceListener(inputDeviceListener);
+    }
+
+    private void onInputDevicesChanged() {
+        winHandler.handleGamepadHotplug();
     }
 
     private void updateGamepadSlots() {
@@ -98,6 +130,9 @@ public class GamepadHandler {
             ExternalController.updateConnectedControllers(connectedControllers);
         }
 
+        boolean externalControllerConnected = !connectedControllers.isEmpty();
+        winHandler.activity.getInputControlsView().setExternalControllerConnected(externalControllerConnected);
+
         boolean autoAssign = true;
         for (byte i = 0; i < GAMEPAD_MAX_COUNT; i++) {
             GamepadPlayerConfig config = gamepadPlayerConfigs[i];
@@ -118,13 +153,13 @@ public class GamepadHandler {
         }
 
         if (autoAssign) {
-            if (useVirtualGamepad) gamepadSlots[0] = profile;
             int index = 0;
             for (byte i = 0; i < GAMEPAD_MAX_COUNT; i++) {
                 if (gamepadSlots[i] != null) continue;
                 gamepadSlots[i] = index < connectedControllers.size() ? connectedControllers.get(index) : null;
                 index++;
             }
+            if (useVirtualGamepad && !externalControllerConnected) gamepadSlots[0] = profile;
         }
     }
 
@@ -142,6 +177,22 @@ public class GamepadHandler {
         }
         else if (clientIndex != -1) gamepadClients.remove(clientIndex);
 
+        sendGamepadList(port);
+    }
+
+    public void handleGamepadHotplug(int busPort) {
+        updateGamepadSlots();
+
+        int busIndex = gamepadClients.indexOf(busPort);
+        if (isAnyGamepadConnected()) {
+            if (busIndex == -1) gamepadClients.add(busPort);
+        }
+        else if (busIndex != -1) gamepadClients.remove(busIndex);
+
+        for (int port : gamepadClients) sendGamepadList(port);
+    }
+
+    private void sendGamepadList(int port) {
         winHandler.addAction(() -> {
             final ByteBuffer buffer = winHandler.sendData;
             buffer.rewind();
