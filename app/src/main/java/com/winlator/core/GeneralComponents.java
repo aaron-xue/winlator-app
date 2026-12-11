@@ -28,6 +28,12 @@ public abstract class GeneralComponents {
     public enum InstallMode {DOWNLOAD, FILE, BOTH}
     private static final String INSTALLABLE_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s";
 
+    public interface ComponentVersionController {
+        Context getContext();
+        String getSelectedItem();
+        void onVersionsChanged(ArrayList<String> items, String selectedItem);
+    }
+
     public enum Type {
         BOX64, TURNIP, DXVK, VKD3D, WINED3D, SOUNDFONT, ADRENOTOOLS_DRIVER;
 
@@ -229,13 +235,13 @@ public abstract class GeneralComponents {
         return filename.replace(type.lowerName()+"-", "").replace(".tzst", "").replace(".sf2", "");
     }
 
-    private static void downloadComponentFile(final Type type, final String filename, final Spinner spinner, final String defaultItem) {
-        final Activity activity = (Activity)spinner.getContext();
+    private static void downloadComponentFile(final Type type, final String filename, final ComponentVersionController controller, final String defaultItem) {
+        final Activity activity = (Activity)controller.getContext();
         File destination = new File(getComponentDir(type, activity), filename);
         if (destination.isFile()) destination.delete();
         HttpUtils.download(activity, String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/"+filename), destination, (success) -> {
             if (success) {
-                loadSpinner(type, spinner, parseDisplayText(type, filename), defaultItem);
+                loadVersions(type, controller, parseDisplayText(type, filename), defaultItem);
             }
             else AppUtils.showToast(activity, R.string.a_network_error_occurred);
         });
@@ -273,7 +279,7 @@ public abstract class GeneralComponents {
         FileUtils.delete(tempDir);
     }
 
-    private static void openFileForInstall(final BaseActivity activity, final Type type, final Spinner spinner, final String defaultItem) {
+    private static void openFileForInstall(final BaseActivity activity, final Type type, final ComponentVersionController controller, final String defaultItem) {
         activity.setOpenFileCallback((uri) -> {
             String path = FileUtils.getFilePathFromUri(uri);
             if (path == null) return;
@@ -285,7 +291,7 @@ public abstract class GeneralComponents {
                         String filename = FileUtils.getName(path);
                         File destination = new File(getComponentDir(type, activity), filename);
                         if (destination.isFile()) FileUtils.delete(destination);
-                        if (FileUtils.copy(source, destination)) loadSpinner(type, spinner, parseDisplayText(type, filename), defaultItem);
+                        if (FileUtils.copy(source, destination)) loadVersions(type, controller, parseDisplayText(type, filename), defaultItem);
                         break;
                     }
                     case ADRENOTOOLS_DRIVER: {
@@ -296,7 +302,7 @@ public abstract class GeneralComponents {
                             File destination = new File(getComponentDir(type, activity), filename);
                             if (destination.isDirectory()) FileUtils.delete(destination);
                             destination.mkdirs();
-                            if (ZipUtils.extract(source, destination)) loadSpinner(type, spinner, filename, defaultItem);
+                            if (ZipUtils.extract(source, destination)) loadVersions(type, controller, filename, defaultItem);
                         }
                         break;
                     }
@@ -312,7 +318,7 @@ public abstract class GeneralComponents {
 
                             if (contentType.equals(type.name()) && !identifier.isEmpty() && filesJSONArray != null) {
                                 installFromPackagedFile(activity, compressedType, type, source, identifier, filesJSONArray);
-                                loadSpinner(type, spinner, identifier, defaultItem);
+                                loadVersions(type, controller, identifier, defaultItem);
                             }
                         }
                         break;
@@ -328,8 +334,8 @@ public abstract class GeneralComponents {
         activity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);
     }
 
-    private static void showDownloadableListDialog(Type type, final Spinner spinner, final String defaultItem) {
-        final Activity activity = (Activity)spinner.getContext();
+    private static void showDownloadableListDialog(Type type, final ComponentVersionController controller, final String defaultItem) {
+        final Activity activity = (Activity)controller.getContext();
         final PreloaderDialog preloaderDialog = new PreloaderDialog(activity);
         preloaderDialog.show(R.string.loading);
         HttpUtils.download(String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/index.txt"), (content) -> activity.runOnUiThread(() -> {
@@ -346,7 +352,7 @@ public abstract class GeneralComponents {
                 }
 
                 ContentDialog.showSelectionList(activity, R.string.install_component, items, false, (positions) -> {
-                    if (!positions.isEmpty()) downloadComponentFile(type, filenames[positions.get(0)], spinner, defaultItem);
+                    if (!positions.isEmpty()) downloadComponentFile(type, filenames[positions.get(0)], controller, defaultItem);
                 });
             }
             else AppUtils.showToast(activity, R.string.a_network_error_occurred);
@@ -354,15 +360,33 @@ public abstract class GeneralComponents {
     }
 
     public static void initViews(final Type type, View toolbox, final Spinner spinner, final String selectedItem, final String defaultItem) {
+        final ComponentVersionController controller = new ComponentVersionController() {
+            @Override
+            public Context getContext() {
+                return spinner.getContext();
+            }
+
+            @Override
+            public String getSelectedItem() {
+                return spinner.getSelectedItem().toString();
+            }
+
+            @Override
+            public void onVersionsChanged(ArrayList<String> items, String selectedItem) {
+                spinner.setAdapter(new ArrayAdapter<>(spinner.getContext(), android.R.layout.simple_spinner_dropdown_item, items));
+                AppUtils.setSpinnerSelectionFromValue(spinner, selectedItem);
+            }
+        };
+
         final Context context = spinner.getContext();
         toolbox.findViewWithTag("install").setOnClickListener((v) -> {
             InstallMode installMode = type.getInstallMode();
             switch (installMode) {
                 case DOWNLOAD:
-                    showDownloadableListDialog(type, spinner, defaultItem);
+                    installComponentFromDownload(type, controller, defaultItem);
                     break;
                 case FILE:
-                    openFileForInstall((BaseActivity)context, type, spinner, defaultItem);
+                    installComponentFromFile(type, controller, defaultItem);
                     break;
                 case BOTH:
                     PopupMenu popupMenu = new PopupMenu(context, v);
@@ -371,10 +395,10 @@ public abstract class GeneralComponents {
                     popupMenu.setOnMenuItemClickListener((menuItem) -> {
                         int itemId = menuItem.getItemId();
                         if (itemId == R.id.menu_item_open_file) {
-                            openFileForInstall((BaseActivity)context, type, spinner, defaultItem);
+                            installComponentFromFile(type, controller, defaultItem);
                         }
                         else if (itemId == R.id.menu_item_download_file) {
-                            showDownloadableListDialog(type, spinner, defaultItem);
+                            installComponentFromDownload(type, controller, defaultItem);
                         }
                         return true;
                     });
@@ -384,37 +408,65 @@ public abstract class GeneralComponents {
         });
 
         toolbox.findViewWithTag("remove").setOnClickListener((v) -> {
-            String identifier = spinner.getSelectedItem().toString();
-
-            if (isBuiltinComponent(type, identifier)) {
-                AppUtils.showToast(context, R.string.you_cannot_remove_this_component_version);
-                return;
-            }
-
-            File source = type.getSource(context, identifier);
-            if (source.exists()) {
-                ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version, () -> {
-                    FileUtils.delete(source);
-                    loadSpinner(type, spinner, selectedItem, defaultItem);
-                });
-            }
+            removeComponent(type, controller, selectedItem, defaultItem);
         });
 
-        loadSpinner(type, spinner, selectedItem, defaultItem);
+        loadVersions(type, controller, selectedItem, defaultItem);
     }
 
-    private static void loadSpinner(Type type, Spinner spinner, String selectedItem, String defaultItem) {
+    public static void installComponentFromDownload(final Type type, final ComponentVersionController controller, final String defaultItem) {
+        showDownloadableListDialog(type, controller, defaultItem);
+    }
+
+    public static void installComponentFromFile(final Type type, final ComponentVersionController controller, final String defaultItem) {
+        openFileForInstall((BaseActivity)controller.getContext(), type, controller, defaultItem);
+    }
+
+    public static void removeComponent(final Type type, final ComponentVersionController controller, final String selectedItem, final String defaultItem) {
+        final Context context = controller.getContext();
+        final String identifier = controller.getSelectedItem();
+        if (identifier == null || identifier.isEmpty()) return;
+
+        if (isBuiltinComponent(type, identifier)) {
+            AppUtils.showToast(context, R.string.you_cannot_remove_this_component_version);
+            return;
+        }
+
+        File source = type.getSource(context, identifier);
+        if (source.exists()) {
+            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version, () -> {
+                FileUtils.delete(source);
+                loadVersions(type, controller, selectedItem, defaultItem);
+            });
+        }
+    }
+
+    public static void loadVersions(Type type, ComponentVersionController controller, String selectedItem, String defaultItem) {
+        ArrayList<String> items = getComponentNames(type, controller.getContext());
+
+        String target = selectedItem;
+        if (target == null || target.isEmpty() || !containsIgnoreCase(items, target)) {
+            target = defaultItem;
+        }
+
+        controller.onVersionsChanged(items, target);
+    }
+
+    private static ArrayList<String> getComponentNames(Type type, Context context) {
         ArrayList<String> items = getBuiltinComponentNames(type);
-        items.addAll(getInstalledComponentNames(type, spinner.getContext()));
+        items.addAll(getInstalledComponentNames(type, context));
 
         if (type.isVersioned()) {
             items.sort((o1, o2) -> Integer.compare(GPUHelper.vkMakeVersion(o1), GPUHelper.vkMakeVersion(o2)));
         }
 
-        spinner.setAdapter(new ArrayAdapter<>(spinner.getContext(), android.R.layout.simple_spinner_dropdown_item, items));
+        return items;
+    }
 
-        if (selectedItem == null || selectedItem.isEmpty() || !AppUtils.setSpinnerSelectionFromValue(spinner, selectedItem)) {
-            AppUtils.setSpinnerSelectionFromValue(spinner, defaultItem);
+    private static boolean containsIgnoreCase(ArrayList<String> items, String value) {
+        for (String item : items) {
+            if (item.equalsIgnoreCase(value)) return true;
         }
+        return false;
     }
 }
