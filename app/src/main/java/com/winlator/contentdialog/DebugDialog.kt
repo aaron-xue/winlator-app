@@ -111,6 +111,8 @@ class DebugDialog(context: Context) : Dialog(context, R.style.ContentDialog), Ca
         private const val FILE_PROVIDER_AUTHORITY = "com.winlator.FileProvider"
     }
 
+    private val activityContext: Context = context
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val lines = mutableStateListOf<String>()
@@ -132,37 +134,42 @@ class DebugDialog(context: Context) : Dialog(context, R.style.ContentDialog), Ca
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         setCancelable(true)
         setCanceledOnTouchOutside(false)
+    }
 
-        val composeView = ComposeView(context).apply {
+    override fun show() {
+        if (!isShowing) {
+            setContentView(createComposeView())
+            window?.let { window ->
+                window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                window.setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT
+                )
+                window.setDimAmount(0f)
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+            }
+        }
+        super.show()
+        window?.decorView?.post {
+            window?.let { hideSystemBars(it) }
+        }
+    }
+
+    private fun createComposeView(): ComposeView {
+        val owner = activityContext
+        return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            if (context is LifecycleOwner) setViewTreeLifecycleOwner(context)
-            if (context is SavedStateRegistryOwner) setViewTreeSavedStateRegistryOwner(context)
+            if (owner is LifecycleOwner) setViewTreeLifecycleOwner(owner)
+            if (owner is SavedStateRegistryOwner) setViewTreeSavedStateRegistryOwner(owner)
             setContent {
                 WinlatorTheme(darkTheme = true) {
                     LogsPanelContent()
                 }
             }
-        }
-        setContentView(composeView)
-
-        window?.let { window ->
-            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-            window.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT
-            )
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-        }
-    }
-
-    override fun show() {
-        super.show()
-        window?.decorView?.post {
-            window?.let { hideSystemBars(it) }
         }
     }
 

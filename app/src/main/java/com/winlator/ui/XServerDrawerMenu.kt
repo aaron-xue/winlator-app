@@ -167,19 +167,10 @@ abstract class XServerDrawerHudHandler {
 }
 
 class XServerDrawerRevealController {
-    internal val revealed = mutableStateOf(false)
     internal val inputControlsRefreshToken = mutableStateOf(0)
     internal val screenEffectRefreshToken = mutableStateOf(0)
     internal val frameGenRefreshToken = mutableStateOf(0)
     internal val hudRefreshToken = mutableStateOf(0)
-
-    fun onDrawerOpened() {
-        revealed.value = true
-    }
-
-    fun onDrawerClosed() {
-        revealed.value = false
-    }
 
     fun notifyInputControlsChanged() {
         inputControlsRefreshToken.value++
@@ -246,7 +237,6 @@ fun setupXServerDrawerComposeView(
                 cardItems = cardItems,
                 pauseItem = pauseItem,
                 exitItem = exitItem,
-                revealed = controller.revealed.value,
                 listener = listener,
                 inputControlsHandler = inputControlsHandler,
                 inputControlsRefreshToken = controller.inputControlsRefreshToken.value,
@@ -290,9 +280,6 @@ private val TopRailTileSpacing = 10.dp
 private const val ActionCardColumns = 3
 private val ActionCardSpacing = 8.dp
 
-private const val ActionCardRevealStaggerMs = 28
-private const val ActionCardRevealDurationMs = 220
-
 private fun computePaneScale(availableHeight: Dp): Float =
     (availableHeight.value / SessionDrawerStyle.PaneScaleReferenceHeightDp)
         .coerceIn(SessionDrawerStyle.PaneScaleMin, 1f)
@@ -304,7 +291,6 @@ private fun XServerDrawerContent(
     cardItems: List<XServerDrawerItem>,
     pauseItem: XServerDrawerItem,
     exitItem: XServerDrawerItem,
-    revealed: Boolean,
     listener: XServerDrawerActionListener,
     inputControlsHandler: XServerDrawerInputControlsHandler,
     inputControlsRefreshToken: Int,
@@ -315,9 +301,6 @@ private fun XServerDrawerContent(
     hudHandler: XServerDrawerHudHandler,
     hudRefreshToken: Int,
 ) {
-    val cardsRevealed = remember { mutableStateOf(false) }
-    LaunchedEffect(revealed) { cardsRevealed.value = revealed }
-
     val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
     val screenEffectKey = remember { R.id.menu_item_screen_effect.toString() }
     val frameGenKey = remember { R.id.menu_item_frame_generation.toString() }
@@ -559,7 +542,6 @@ private fun XServerDrawerContent(
                             else -> {
                                 ActionCardGrid(
                                     cardItems = cardItems,
-                                    cardsRevealed = cardsRevealed.value,
                                     modifier =
                                         Modifier
                                             .weight(1f)
@@ -794,7 +776,6 @@ private fun TopRailTile(
 @Composable
 private fun ActionCardGrid(
     cardItems: List<XServerDrawerItem>,
-    cardsRevealed: Boolean,
     modifier: Modifier = Modifier,
     onClick: (XServerDrawerItem) -> Unit,
 ) {
@@ -815,12 +796,10 @@ private fun ActionCardGrid(
                 verticalArrangement = Arrangement.spacedBy(ActionCardSpacing),
                 maxItemsInEachRow = ActionCardColumns,
             ) {
-                cardItems.forEachIndexed { index, item ->
+                cardItems.forEach { item ->
                     ActionCard(
                         item = item,
                         label = item.title,
-                        revealIndex = index,
-                        revealed = cardsRevealed,
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -841,8 +820,6 @@ private fun ActionCardGrid(
 private fun ActionCard(
     item: XServerDrawerItem,
     label: String,
-    revealIndex: Int,
-    revealed: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -850,28 +827,6 @@ private fun ActionCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed = interactionSource.collectIsPressedAsState().value
     val enabled = true
-
-    val staggerDelay = revealIndex * ActionCardRevealStaggerMs
-    val revealAlpha by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec =
-            tween(
-                durationMillis = ActionCardRevealDurationMs,
-                delayMillis = staggerDelay,
-                easing = FastOutSlowInEasing,
-            ),
-        label = "actionCardReveal_${item.itemId}",
-    )
-    val revealOffsetY by animateDpAsState(
-        targetValue = if (revealed) 0.dp else 8.dp,
-        animationSpec =
-            tween(
-                durationMillis = ActionCardRevealDurationMs,
-                delayMillis = staggerDelay,
-                easing = FastOutSlowInEasing,
-            ),
-        label = "actionCardRevealOffset_${item.itemId}",
-    )
 
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.96f else 1f,
@@ -923,11 +878,9 @@ private fun ActionCard(
     Column(
         modifier =
             modifier
-                .offset(y = revealOffsetY)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    alpha = revealAlpha
                 }
                 .clip(shape)
                 .background(cardBrush)

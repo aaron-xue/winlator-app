@@ -484,18 +484,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 }
             }
         );
-        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override
-            public void onDrawerOpened(View drawerView) {
-                if (drawerRevealController != null) drawerRevealController.onDrawerOpened();
-            }
-
-            @Override
-            public void onDrawerClosed(View drawerView) {
-                if (drawerRevealController != null) drawerRevealController.onDrawerClosed();
-            }
-        });
-
         rootFS = RootFS.find(this);
 
         if (!isGenerateWineprefix()) {
