@@ -116,6 +116,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity {
@@ -137,6 +138,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private String audioDriver = Container.DEFAULT_AUDIO_DRIVER;
     private String dxwrapper = Container.DEFAULT_DXWRAPPER;
     private ScreenInfo screenInfo = new ScreenInfo(Container.DEFAULT_SCREEN_SIZE);
+    private int fpsLimit = 0;
     private KeyValueSet[] dxwrapperConfig;
     private KeyValueSet[] graphicsDriverConfig = {new KeyValueSet(), new KeyValueSet()};
     private KeyValueSet audioDriverConfig;
@@ -152,6 +154,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     public int frameRatingWindowId = -1;
+    private String lastRendererName = "Vulkan";
+    private String lastGpuName = null;
     private boolean effectiveShowFPS = false;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
@@ -532,6 +536,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String graphicsDriverConfig = container.getGraphicsDriverConfig();
             audioDriverConfig = new KeyValueSet(container.getAudioDriverConfig());
             screenInfo = resolveScreenInfo(container.getScreenSize());
+            fpsLimit = parseFpsLimit(container.getExtra("fpsLimit", "30"));
 
             if (shortcut != null) {
                 graphicsDriver = shortcut.getExtra("graphicsDriver", container.getGraphicsDriver());
@@ -542,6 +547,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 graphicsDriverConfig = shortcut.getExtra("graphicsDriverConfig", container.getGraphicsDriverConfig());
                 audioDriverConfig = new KeyValueSet(shortcut.getExtra("audioDriverConfig", container.getAudioDriverConfig()));
                 screenInfo = resolveScreenInfo(shortcut.getExtra("screenSize", container.getScreenSize()));
+                fpsLimit = parseFpsLimit(shortcut.getExtra("fpsLimit", container.getExtra("fpsLimit", "30")));
 
                 String dinputMapperType = shortcut.getExtra("dinputMapperType");
                 if (!dinputMapperType.isEmpty()) winHandler.gamepadHandler.setDInputMapperType(Byte.parseByte(dinputMapperType));
@@ -599,6 +605,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
             @Override
             public void onUnmapWindow(Window window) {
                 changeFrameRatingVisibility(window, false);
+            }
+
+            @Override
+            public void onModifyWindowProperty(Window window, Property property) {
+                if (property == null) return;
+                String propName = property.nameAsString();
+                if (propName.contains("_MESA_DRV_ENGINE_NAME") || propName.contains("_MESA_DRV_RENDERER") ||
+                    propName.contains("_UTIL_LAYER") || propName.contains("_MESA_DRV_GPU_NAME")) {
+                    syncFrameRatingWithExistingWindows();
+                }
             }
         });
 
@@ -974,6 +990,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         renderer.setCursorColor(preferences.getInt("cursor_color", 0xffffff));
         renderer.setCursorScale(preferences.getFloat("cursor_scale", 1.0f));
         renderer.setForceWindowsFullscreen(shortcut != null && shortcut.getExtra("forceFullscreen", "0").equals("1"));
+        renderer.setFpsLimit(fpsLimit);
 
         xServer.setRenderer(renderer);
         rootView.addView(xServerView);
@@ -1002,6 +1019,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         effectiveShowFPS = preferences.getBoolean("fps_monitor_enabled", false);
         frameRating = new FrameRating(this);
         frameRating.loadPersistedElements();
+        frameRating.setRenderer(lastRendererName);
+        frameRating.setGpuName(lastGpuName);
         frameRating.setVisibility(effectiveShowFPS ? View.VISIBLE : View.GONE);
         rootView.addView(frameRating);
 
@@ -1053,6 +1072,28 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
+    private final FrameRating.OutputFrameSource frameGenOutputSource =
+        new FrameRating.OutputFrameSource() {
+            @Override
+            public long getPresentedFrameCount() {
+                return FrameGen.realFrames();
+            }
+
+            @Override
+            public long getGeneratedFrameCount() {
+                return FrameGen.generatedFrames();
+            }
+        };
+
+    private void syncFrameGenHud() {
+        boolean enabled = preferences.getBoolean("frame_generation_enabled", false);
+        boolean active = enabled && FrameGen.INSTANCE.getRequested();
+        if (frameRating != null) {
+            frameRating.setOutputFrameSource(active ? frameGenOutputSource : null);
+            frameRating.setFrameGenerationActive(active);
+        }
+    }
+
     private void initFrameGeneration() {
         if (!preferences.getBoolean("frame_generation_enabled", false)) return;
 
@@ -1076,6 +1117,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (FrameGen.INSTANCE.getRequested()) {
             frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
         }
+        syncFrameGenHud();
     }
 
     private File ensureLosslessCache() {
@@ -1100,7 +1142,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (enabled) {
             File cache = ensureLosslessCache();
-            if (cache == null) return;
+            if (cache == null) {
+                syncFrameGenHud();
+                return;
+            }
 
             FrameGenOptions options = new FrameGenOptions(
                 true,
@@ -1123,6 +1168,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         else {
             FrameGen.setGenerating(false);
         }
+        syncFrameGenHud();
     }
 
     private void openInputControlsSettings() {
@@ -1271,7 +1317,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean extractDXWrapperFiles() {
         String cacheId = "";
         if (dxwrapper.equals(DXWrappers.DXVK)) {
-            DXVKConfigDialog.setEnvVars(this, dxwrapperConfig[0], envVars);
+            DXVKConfigDialog.setEnvVars(this, dxwrapperConfig[0], envVars, fpsLimit);
             cacheId += dxwrapper+"-"+dxwrapperConfig[0].get("version", DefaultVersion.DXVK(graphicsDriver[0]));
         }
         else if (dxwrapper.equals(DXWrappers.WINED3D)) {
@@ -1504,6 +1550,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         int width = AppUtils.getScreenWidth();
         int height = AppUtils.getScreenHeight();
         return new ScreenInfo(width - (width % 2), height - (height % 2));
+    }
+
+    private int parseFpsLimit(String value) {
+        try {
+            return Math.max(0, Integer.parseInt(value));
+        }
+        catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public String getWinComponents() {
@@ -1744,17 +1799,70 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void syncFrameRatingWithExistingWindows() {
         if (frameRating == null || xServer == null) return;
+
+        Window bestWindow = null;
+        String bestRenderer = null;
+        String bestGpu = null;
+        int bestScore = -1;
+
         for (Window window : xServer.windowManager.getWindows()) {
             if (window.id == xServer.windowManager.rootWindow.id) continue;
-            Window frameRatingWindow = findFrameRatingWindow(window);
-            if (frameRatingWindow != null) {
-                if (frameRatingWindow.id != frameRatingWindowId) {
-                    frameRatingWindowId = frameRatingWindow.id;
-                    frameRating.reset();
-                }
-                return;
+
+            Property prop = window.getProperty(Atom.getId("_MESA_DRV_ENGINE_NAME"));
+            if (prop == null) prop = window.getProperty(Atom.getId("_MESA_DRV_RENDERER"));
+            if (prop == null) prop = window.getProperty(Atom.getId("_UTIL_LAYER"));
+
+            if (prop == null) continue;
+
+            int score = 0;
+            if (window.isApplicationWindow()) score += 100000000;
+            if (window.attributes.isMapped()) score += 10000000;
+
+            String rName = prop.toString().toLowerCase(Locale.ROOT);
+            if (rName.contains("vkd3d")) {
+                score += 6000000;
+            } else if (rName.contains("dxvk")) {
+                score += 5000000;
+            } else if (rName.contains("zink")) {
+                score += 4500000;
+            } else if (rName.contains("vulkan") || rName.contains("turnip")) {
+                score += 4000000;
+            }
+
+            score += Math.min(window.getWidth() * window.getHeight(), 3000000);
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestWindow = window;
+                bestRenderer = prop.toString();
+                Property gpuProp = window.getProperty(Atom.getId("_MESA_DRV_GPU_NAME"));
+                bestGpu = gpuProp != null ? gpuProp.toString() : null;
             }
         }
+
+        if (bestWindow != null) {
+            lastRendererName = bestRenderer;
+            lastGpuName = bestGpu;
+            if (bestWindow.id != frameRatingWindowId) {
+                frameRatingWindowId = bestWindow.id;
+                frameRating.reset();
+            }
+        } else {
+            for (Window window : xServer.windowManager.getWindows()) {
+                if (window.id == xServer.windowManager.rootWindow.id) continue;
+                Window frameRatingWindow = findFrameRatingWindow(window);
+                if (frameRatingWindow != null) {
+                    if (frameRatingWindow.id != frameRatingWindowId) {
+                        frameRatingWindowId = frameRatingWindow.id;
+                        frameRating.reset();
+                    }
+                    break;
+                }
+            }
+        }
+
+        frameRating.setRenderer(lastRendererName);
+        frameRating.setGpuName(lastGpuName);
     }
 
     public boolean verifyUserRegistry() {

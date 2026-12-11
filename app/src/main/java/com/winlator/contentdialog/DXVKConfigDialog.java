@@ -26,13 +26,11 @@ public class DXVKConfigDialog extends ContentDialog {
         setTitle("DXVK "+context.getString(R.string.configuration));
 
         final Spinner sVersion = findViewById(R.id.SVersion);
-        final Spinner sFramerate = findViewById(R.id.SFramerate);
         final Spinner sMaxDeviceMemory = findViewById(R.id.SMaxDeviceMemory);
         final Spinner sCustomDevice = findViewById(R.id.SCustomDevice);
         final Spinner sDDrawWrapper = findViewById(R.id.SDDrawWrapper);
 
         KeyValueSet config = new KeyValueSet(anchor.getTag());
-        AppUtils.setSpinnerSelectionFromIdentifier(sFramerate, config.get("framerate", "0"));
         AppUtils.setSpinnerSelectionFromMemorySize(sMaxDeviceMemory, config.get("maxDeviceMemory", "0"));
         AppUtils.setSpinnerSelectionFromIdentifier(sDDrawWrapper, config.get("ddrawWrapper", DXWrappers.WINED3D));
 
@@ -55,7 +53,6 @@ public class DXVKConfigDialog extends ContentDialog {
         setOnConfirmCallback(() -> {
             KeyValueSet newConfig = new KeyValueSet();
             newConfig.put("version", sVersion.getSelectedItem().toString());
-            newConfig.put("framerate", StringUtils.parseNumber(sFramerate.getSelectedItem()));
             newConfig.put("maxDeviceMemory", StringUtils.parseMemorySize(sMaxDeviceMemory.getSelectedItem()));
 
             String ddrawWrapper = StringUtils.parseIdentifier(sDDrawWrapper.getSelectedItem());
@@ -70,7 +67,7 @@ public class DXVKConfigDialog extends ContentDialog {
         });
     }
 
-    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
+    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars, int fpsLimit) {
         if (config.get("version").contains("async")) envVars.put("DXVK_ASYNC", "1");
         envVars.put("DXVK_STATE_CACHE_PATH", RootFS.getDosUserCachePath());
         envVars.put("DXVK_LOG_LEVEL", "none");
@@ -79,13 +76,13 @@ public class DXVKConfigDialog extends ContentDialog {
         File dxvkConfigFile = new File(rootDir, RootFS.USER_CONFIG_PATH+"/dxvk.conf");
 
         FileUtils.delete(dxvkConfigFile);
-        String content = getDXVKConfigContent(config);
+        String content = getDXVKConfigContent(config, fpsLimit);
         if (FileUtils.writeString(dxvkConfigFile, content)) {
             envVars.put("DXVK_CONFIG_FILE", RootFS.getDosUserConfigPath()+"\\dxvk.conf");
         }
     }
 
-    private static String getDXVKConfigContent(KeyValueSet config) {
+    private static String getDXVKConfigContent(KeyValueSet config, int fpsLimit) {
         String content = "";
 
         String maxDeviceMemory = config.get("maxDeviceMemory");
@@ -94,10 +91,9 @@ public class DXVKConfigDialog extends ContentDialog {
             content += "dxgi.maxSharedMemory = "+maxDeviceMemory+"\n";
         }
 
-        String framerate = config.get("framerate");
-        if (!framerate.isEmpty() && !framerate.equals("0")) {
-            content += "dxgi.maxFrameRate = "+framerate+"\n";
-            content += "d3d9.maxFrameRate = "+framerate+"\n";
+        if (fpsLimit > 0) {
+            content += "dxgi.maxFrameRate = "+fpsLimit+"\n";
+            content += "d3d9.maxFrameRate = "+fpsLimit+"\n";
         }
 
         String customDevice = config.get("customDevice");

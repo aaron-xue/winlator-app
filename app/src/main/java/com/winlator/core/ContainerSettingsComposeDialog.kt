@@ -379,6 +379,15 @@ class ContainerSettingsComposeDialog(
             )
         }
 
+        // FPS limit
+        val fpsLimitValues = listOf("0", "24", "30", "60", "120")
+        val fpsLimitOptions = context.resources.getStringArray(R.array.max_framerate_entries).toList()
+        var fpsLimitPosition by remember {
+            mutableStateOf(
+                fpsLimitValues.indexOf((if (isEditMode) currentContainer?.getExtra("fpsLimit", "30") else "30")).coerceAtLeast(0)
+            )
+        }
+
         // Startup selection
         var startupSelectionPosition by remember {
             mutableStateOf(
@@ -573,6 +582,7 @@ class ContainerSettingsComposeDialog(
             val frameGeneration = if (frameGenerationEnabled) "1" else "0"
             val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
             val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
+            val fpsLimit = fpsLimitValues[fpsLimitPosition]
 
             hudPreferences.edit()
                 .putFloat(FrameRating.PREF_HUD_SCALE, hudScaleSeekBar.getValue() / 100f)
@@ -602,6 +612,7 @@ class ContainerSettingsComposeDialog(
                 c.putExtra("frameGeneration", frameGeneration)
                 c.putExtra("frameGenerationMultiplier", frameGenerationMultiplier)
                 c.putExtra("frameGenerationFlowScale", frameGenerationFlowScale)
+                c.putExtra("fpsLimit", fpsLimit)
                 c.saveData()
 
                 saveWineRegistryKeys(c)
@@ -633,6 +644,7 @@ class ContainerSettingsComposeDialog(
                 extraData.put("frameGeneration", frameGeneration)
                 extraData.put("frameGenerationMultiplier", frameGenerationMultiplier)
                 extraData.put("frameGenerationFlowScale", frameGenerationFlowScale)
+                extraData.put("fpsLimit", fpsLimit)
                 data.put("extraData", extraData)
 
                 if (wineInfos.size > 1) {
@@ -826,6 +838,13 @@ class ContainerSettingsComposeDialog(
                                             }
                                         }
                                     }
+
+                                    DropdownField(
+                                        label = context.getString(R.string.fps_limit),
+                                        options = fpsLimitOptions,
+                                        selectedIndex = fpsLimitPosition,
+                                        onSelected = { fpsLimitPosition = it },
+                                    )
 
                                     SectionTitle(context.getString(R.string.frame_generation))
 

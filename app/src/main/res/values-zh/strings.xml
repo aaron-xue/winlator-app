@@ -170,6 +170,7 @@
     <string name="background">背景</string>
     <string name="max_device_memory">最大设备内存</string>
     <string name="frame_rate">帧率</string>
+    <string name="fps_limit">帧率限制</string>
     <string name="configuration">配置</string>
     <string name="browse">浏览</string>
     <string name="magnifier">放大镜</string>

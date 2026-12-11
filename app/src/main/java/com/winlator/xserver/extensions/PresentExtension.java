@@ -102,8 +102,8 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
         }
     }
 
-    private void sendIdleNotifyScheduled(final Window window, final Pixmap pixmap, final int serial, final int idleFence) {
-        final long frameTime = 1000000000L / 60;
+    private void sendIdleNotifyScheduled(final Window window, final Pixmap pixmap, final int serial, final int idleFence, final int fpsLimit) {
+        final long frameTime = 1000000000L / Math.max(1, fpsLimit);
         long now = System.nanoTime();
 
         long lastIdleTime = (long)window.getTag("lastIdleTime", now);
@@ -192,8 +192,12 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
                     content.copyArea((short)0, (short)0, xOff, yOff, pixmap.drawable.width, pixmap.drawable.height, pixmap.drawable);
                 }
 
-                if (targetMSC > 0) {
-                    sendIdleNotifyScheduled(window, pixmap, serial, idleFence);
+                int fpsLimit = xServer.getRenderer() != null ? xServer.getRenderer().getFpsLimit() : 0;
+                if (fpsLimit > 0) {
+                    sendIdleNotifyScheduled(window, pixmap, serial, idleFence, fpsLimit);
+                }
+                else if (targetMSC > 0) {
+                    sendIdleNotifyScheduled(window, pixmap, serial, idleFence, 60);
                 }
                 else sendIdleNotify(window, pixmap, serial, idleFence);
             }

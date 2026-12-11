@@ -259,6 +259,17 @@ class ShortcutSettingsDialog(
         // Force fullscreen
         var forceFullscreen by remember { mutableStateOf(shortcut.getExtra("forceFullscreen", "0") == "1") }
 
+        // FPS limit
+        val fpsLimitValues = listOf("0", "24", "30", "60", "120")
+        val fpsLimitOptions = context.resources.getStringArray(R.array.max_framerate_entries).toList()
+        var fpsLimitPosition by remember {
+            mutableStateOf(
+                fpsLimitValues.indexOf(
+                    shortcut.getExtra("fpsLimit", shortcut.container.getExtra("fpsLimit", "30"))
+                ).coerceAtLeast(0)
+            )
+        }
+
         // Frame generation
         val frameGenMultiplierOptions = listOf(2, 3, 4)
         val frameGenFlowScaleOptions = listOf(25, 50, 75, 100)
@@ -350,6 +361,8 @@ class ShortcutSettingsDialog(
             val frameGeneration = if (frameGenerationEnabled) "1" else "0"
             val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
             val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
+            val fpsLimit = fpsLimitValues[fpsLimitPosition]
+            shortcut.putExtra("fpsLimit", if (fpsLimit != shortcut.container.getExtra("fpsLimit", "30")) fpsLimit else null)
             shortcut.putExtra("frameGeneration", if (frameGeneration != shortcut.container.getExtra("frameGeneration", Container.DEFAULT_FRAME_GENERATION)) frameGeneration else null)
             shortcut.putExtra("frameGenerationMultiplier", if (frameGenerationMultiplier != shortcut.container.getExtra("frameGenerationMultiplier", Container.DEFAULT_FRAME_GENERATION_MULTIPLIER)) frameGenerationMultiplier else null)
             shortcut.putExtra("frameGenerationFlowScale", if (frameGenerationFlowScale != shortcut.container.getExtra("frameGenerationFlowScale", Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE)) frameGenerationFlowScale else null)
@@ -528,6 +541,13 @@ class ShortcutSettingsDialog(
                                             Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
+
+                                    DropdownField(
+                                        label = context.getString(R.string.fps_limit),
+                                        options = fpsLimitOptions,
+                                        selectedIndex = fpsLimitPosition,
+                                        onSelected = { fpsLimitPosition = it },
+                                    )
 
                                     SectionTitle(context.getString(R.string.frame_generation))
 
