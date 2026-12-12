@@ -140,6 +140,12 @@ class ShortcutsFragment : Fragment() {
         refreshContent()
     }
 
+    override fun onResume() {
+        super.onResume()
+        manager.reload()
+        refreshContent()
+    }
+
     fun refreshContent() {
         itemsList = loadItems()
     }

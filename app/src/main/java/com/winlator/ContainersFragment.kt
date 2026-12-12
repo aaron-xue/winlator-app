@@ -63,6 +63,7 @@ class ContainersFragment : Fragment() {
     }
 
     private fun reloadContainers() {
+        manager.reload()
         containers = manager.containers.toList()
     }
 

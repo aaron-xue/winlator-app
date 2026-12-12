@@ -36,11 +36,10 @@ public class LocaleHelper {
     }
 
     public static void setEnvVars(EnvVars envVars) {
-        // 对齐 WinNative：imagefs 未内置 locale 数据，设置真实 locale（如 zh_CN.UTF-8）会导致
-        // setlocale() 失败并回退到 "C"（纯 ASCII），使 Wine 命令行中的非 ASCII 路径乱码。
-        // 因此 LC_ALL 固定为始终可用的 C.UTF-8，app 语言写入 LANG。
-        envVars.put("LC_ALL", "C.UTF-8");
-        envVars.put("LANG", getAppLanguageLocale());
+        // LC_ALL 根据设置中的语言选项赋值：中文 zh_CN.UTF-8，English en_US.UTF-8。
+        String locale = getAppLanguageLocale();
+        envVars.put("LC_ALL", locale);
+        envVars.put("LANG", locale);
     }
 
     private static String getAppLanguageLocale() {

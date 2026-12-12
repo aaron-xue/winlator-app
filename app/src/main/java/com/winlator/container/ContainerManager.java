@@ -41,6 +41,10 @@ public class ContainerManager {
         return containers;
     }
 
+    public void reload() {
+        loadContainers();
+    }
+
     private void loadContainers() {
         containers.clear();
         maxContainerId = 0;
