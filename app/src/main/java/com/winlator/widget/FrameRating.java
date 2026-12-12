@@ -1187,7 +1187,7 @@ public class FrameRating extends LinearLayout implements Runnable {
               .replaceAll("(?i)\\s*Wrapper", "")
               .trim();
     }
-    updateRendererText();
+    post(this::updateRendererText);
   }
 
   public void setIsNative(boolean isNative) {
