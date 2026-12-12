@@ -111,11 +111,31 @@ class SettingsFragment : Fragment() {
         @Suppress("UNUSED_PARAMETER")
         fun resetPreferenceVersions(activity: AppCompatActivity) {
             val preferences = MmkvPreferences.getDefault()
+            val box64Version = preferences.getString("box64_version", DefaultVersion.BOX64)
+            if (!isRunnableBox64(box64Version, activity)) {
+                preferences.edit().putString("box64_version", DefaultVersion.BOX64).apply()
+            }
             preferences.edit()
-                .putString("box64_version", DefaultVersion.BOX64)
                 .remove("current_box64_version")
                 .remove("current_graphics_driver")
                 .apply()
+        }
+
+        private fun isRunnableBox64(version: String?, context: Context): Boolean {
+            val builtinNames = GeneralComponents.getBuiltinComponentNames(GeneralComponents.Type.BOX64)
+            val installedNames = GeneralComponents.getInstalledComponentNames(GeneralComponents.Type.BOX64, context)
+            return isKnownBox64Version(version, builtinNames, installedNames)
+        }
+
+        @JvmStatic
+        fun isKnownBox64Version(version: String?, builtinNames: List<String>, installedNames: List<String>): Boolean {
+            for (name in builtinNames) {
+                if (name.equals(version, ignoreCase = true)) return true
+            }
+            for (name in installedNames) {
+                if (StringUtils.parseIdentifier(name) == version) return true
+            }
+            return false
         }
     }
 
@@ -130,6 +150,8 @@ class SettingsFragment : Fragment() {
     private var cpvCursorColor: ColorPickerView? = null
     private var moveCursorToTouchpoint by mutableStateOf(false)
     private var capturePointerOnExternalMouse by mutableStateOf(true)
+    private var mouseAcceleration by mutableStateOf(false)
+    private var mouseAccelerationAmount by mutableStateOf(1.5f)
 
     private var gamepadModels by mutableStateOf<List<GamepadHandler.GamepadModel>>(emptyList())
     private var gamepadModelIndex by mutableStateOf(0)
@@ -219,6 +241,8 @@ class SettingsFragment : Fragment() {
 
         moveCursorToTouchpoint = preferences.getBoolean("move_cursor_to_touchpoint", false)
         capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true)
+        mouseAcceleration = preferences.getBoolean("mouse_acceleration", false)
+        mouseAccelerationAmount = preferences.getFloat("mouse_acceleration_amount", 1.5f)
 
         openAndroidBrowserFromWine = preferences.getBoolean("open_android_browser_from_wine", true)
         useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false)
@@ -266,6 +290,10 @@ class SettingsFragment : Fragment() {
                         onMoveCursorToTouchpointChange = { moveCursorToTouchpoint = it },
                         capturePointerOnExternalMouse = capturePointerOnExternalMouse,
                         onCapturePointerOnExternalMouseChange = { capturePointerOnExternalMouse = it },
+                        mouseAcceleration = mouseAcceleration,
+                        onMouseAccelerationChange = { mouseAcceleration = it },
+                        mouseAccelerationAmount = mouseAccelerationAmount,
+                        onMouseAccelerationAmountChange = { mouseAccelerationAmount = it },
                         gamepadModels = gamepadModels.map { it.name },
                         gamepadModelIndex = gamepadModelIndex,
                         onGamepadModelSelect = { gamepadModelIndex = it },
@@ -744,6 +772,8 @@ class SettingsFragment : Fragment() {
         editor.putString("box64_preset", box64Presets.getOrNull(box64PresetIndex)?.id)
         editor.putBoolean("move_cursor_to_touchpoint", moveCursorToTouchpoint)
         editor.putBoolean("capture_pointer_on_external_mouse", capturePointerOnExternalMouse)
+        editor.putBoolean("mouse_acceleration", mouseAcceleration)
+        editor.putFloat("mouse_acceleration_amount", mouseAccelerationAmount)
         editor.putFloat("cursor_speed", cursorSpeed / 100.0f)
         editor.putFloat("cursor_scale", cursorSize / 100.0f)
         editor.putInt("cursor_color", cpvCursorColor?.getColor() ?: 0xffffff)
@@ -809,6 +839,10 @@ private fun SettingsScreen(
     onMoveCursorToTouchpointChange: (Boolean) -> Unit,
     capturePointerOnExternalMouse: Boolean,
     onCapturePointerOnExternalMouseChange: (Boolean) -> Unit,
+    mouseAcceleration: Boolean,
+    onMouseAccelerationChange: (Boolean) -> Unit,
+    mouseAccelerationAmount: Float,
+    onMouseAccelerationAmountChange: (Float) -> Unit,
     gamepadModels: List<String>,
     gamepadModelIndex: Int,
     onGamepadModelSelect: (Int) -> Unit,
@@ -914,6 +948,17 @@ private fun SettingsScreen(
 
                 CheckBoxRow(stringResource(R.string.move_cursor_to_touchpoint), moveCursorToTouchpoint, onMoveCursorToTouchpointChange)
                 CheckBoxRow(stringResource(R.string.capture_pointer_on_external_mouse), capturePointerOnExternalMouse, onCapturePointerOnExternalMouseChange)
+                CheckBoxRow(stringResource(R.string.mouse_acceleration), mouseAcceleration, onMouseAccelerationChange)
+                if (mouseAcceleration) {
+                    Label(R.string.acceleration_amount)
+                    Slider(
+                        value = mouseAccelerationAmount,
+                        onValueChange = onMouseAccelerationAmountChange,
+                        valueRange = 1.0f..2.0f,
+                        steps = 19,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             WinlatorCard {

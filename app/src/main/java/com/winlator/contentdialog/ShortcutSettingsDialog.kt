@@ -737,9 +737,20 @@ class ShortcutSettingsDialog(
         if (linkInfo != null) {
             val peFile = File(WineUtils.dosToUnixPath(linkInfo.targetPath, shortcut.container))
             val fileVersionInfo = PEParser.getFileVersionInfo(peFile)
-            if (fileVersionInfo != null && fileVersionInfo.FileDescription.isNotEmpty() && fileVersionInfo.OriginalFilename.isNotEmpty()) {
-                options.add(fileVersionInfo.FileDescription)
-                options.add(FileUtils.getBasename(fileVersionInfo.OriginalFilename))
+
+            if (fileVersionInfo != null) {
+                if (fileVersionInfo.FileDescription.isNotEmpty()) options.add(fileVersionInfo.FileDescription)
+                if (fileVersionInfo.ProductName.isNotEmpty() &&
+                    fileVersionInfo.ProductName != fileVersionInfo.FileDescription) options.add(fileVersionInfo.ProductName)
+                if (fileVersionInfo.OriginalFilename.isNotEmpty()) {
+                    val origName = FileUtils.getBasename(fileVersionInfo.OriginalFilename)
+                    if (origName.isNotEmpty() && origName != fileVersionInfo.FileDescription) options.add(origName)
+                }
+            }
+
+            val exeBasename = FileUtils.getBasename(peFile.name)
+            if (exeBasename.isNotEmpty() && options.none { it.equals(exeBasename, ignoreCase = true) }) {
+                options.add(exeBasename)
             }
         }
         return options
