@@ -85,6 +85,7 @@ import com.winlator.core.StringUtils
 import com.winlator.core.WineInfo
 import com.winlator.core.WineInstaller
 import com.winlator.services.NotificationUtils
+import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
@@ -327,6 +328,7 @@ class SettingsFragment : Fragment() {
                         box64VersionIndex = box64VersionIndex,
                         onBox64VersionSelect = { box64VersionIndex = it },
                         onBox64Install = ::installBox64,
+                        onBox64InstallFromFile = ::installBox64FromFile,
                         onBox64Remove = ::removeBox64,
                         box64PresetItems = box64PresetItems,
                         box64PresetIndex = box64PresetIndex,
@@ -488,6 +490,36 @@ class SettingsFragment : Fragment() {
             ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version) {
                 FileUtils.delete(source)
                 loadBox64Version()
+            }
+        }
+    }
+
+    private fun installBox64FromFile() {
+        val activity = requireActivity()
+        DirectoryPickerDialog.showFile(
+            activity = activity,
+            title = getString(R.string.install_component),
+            allowedExtensions = setOf("zip", "tzst", "xz", "zst"),
+            onSelected = { path ->
+                GeneralComponents.installComponentFromFilePath(
+                    GeneralComponents.Type.BOX64,
+                    box64ComponentVersionController(),
+                    DefaultVersion.BOX64,
+                    path,
+                )
+            },
+        )
+    }
+
+    private fun box64ComponentVersionController(): GeneralComponents.ComponentVersionController {
+        return object : GeneralComponents.ComponentVersionController {
+            override fun getContext(): Context = requireContext()
+
+            override fun getSelectedItem(): String = box64VersionItems.getOrNull(box64VersionIndex) ?: ""
+
+            override fun onVersionsChanged(items: ArrayList<String>, selectedItem: String) {
+                box64VersionItems = items
+                box64VersionIndex = items.indexOfFirst { it.equals(selectedItem, ignoreCase = true) }.coerceAtLeast(0)
             }
         }
     }
@@ -876,6 +908,7 @@ private fun SettingsScreen(
     box64VersionIndex: Int,
     onBox64VersionSelect: (Int) -> Unit,
     onBox64Install: () -> Unit,
+    onBox64InstallFromFile: () -> Unit,
     onBox64Remove: () -> Unit,
     box64PresetItems: List<String>,
     box64PresetIndex: Int,
@@ -1059,7 +1092,26 @@ private fun SettingsScreen(
                 Label(R.string.box64_version)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     DropDown(box64VersionItems, box64VersionIndex, onBox64VersionSelect, Modifier.weight(1f))
-                    ActionIconButton(R.drawable.icon_install, onClick = onBox64Install)
+                    var box64InstallMenuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        ActionIconButton(R.drawable.icon_install, onClick = { box64InstallMenuExpanded = true })
+                        DropdownMenu(expanded = box64InstallMenuExpanded, onDismissRequest = { box64InstallMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.open_file)) },
+                                onClick = {
+                                    box64InstallMenuExpanded = false
+                                    onBox64InstallFromFile()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.download_file)) },
+                                onClick = {
+                                    box64InstallMenuExpanded = false
+                                    onBox64Install()
+                                },
+                            )
+                        }
+                    }
                     ActionIconButton(R.drawable.icon_remove, onClick = onBox64Remove)
                 }
 

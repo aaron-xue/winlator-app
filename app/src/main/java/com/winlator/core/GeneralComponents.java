@@ -290,65 +290,69 @@ public abstract class GeneralComponents {
         activity.setOpenFileCallback((uri) -> {
             String path = FileUtils.getFilePathFromUri(uri);
             if (path == null) return;
-
-            try {
-                File source = new File(path);
-                boolean deleteSource = false;
-                switch (type) {
-                    case SOUNDFONT: {
-                        String filename = FileUtils.getName(path);
-                        File destination = new File(getComponentDir(type, activity), filename);
-                        if (destination.isFile()) FileUtils.delete(destination);
-                        if (FileUtils.copy(source, destination)) loadVersions(type, controller, parseDisplayText(type, filename), defaultItem);
-                        break;
-                    }
-                    case ADRENOTOOLS_DRIVER: {
-                        byte[] manifestData = ZipUtils.read(source, "*.json");
-                        if (manifestData != null) {
-                            JSONObject manifestJSONObject = new JSONObject(new String(manifestData));
-                            String filename = manifestJSONObject.optString("name", manifestJSONObject.optString("libraryName", ""));
-                            File destination = new File(getComponentDir(type, activity), filename);
-                            if (destination.isDirectory()) FileUtils.delete(destination);
-                            destination.mkdirs();
-                            if (ZipUtils.extract(source, destination)) loadVersions(type, controller, filename, defaultItem);
-                        }
-                        break;
-                    }
-                    case BOX64:
-                        AtomicReference<String> filenameRef = new AtomicReference<>("");
-                        byte[] zippedContent = ZipUtils.readFirst(source, filenameRef);
-                        if (zippedContent != null) {
-                            deleteSource = true;
-                            source = new File(activity.getCacheDir(), filenameRef.get());
-                            FileUtils.write(source, zippedContent);
-                        }
-                    default: {
-                        TarCompressorUtils.Type compressedType = TarCompressorUtils.Type.ZSTD;
-                        byte[] manifestData = TarCompressorUtils.read(compressedType, source, "*.json");
-                        if (manifestData == null) manifestData = TarCompressorUtils.read(compressedType = TarCompressorUtils.Type.XZ, source, "*.json");
-                        if (manifestData != null) {
-                            JSONObject manifestJSONObject = new JSONObject(new String(manifestData));
-                            String contentType = manifestJSONObject.optString("type", "").toUpperCase(Locale.ENGLISH);
-                            String identifier = StringUtils.parseIdentifier(manifestJSONObject.optString("versionName", ""));
-                            JSONArray filesJSONArray = manifestJSONObject.optJSONArray("files");
-
-                            if (contentType.equals(type.name()) && !identifier.isEmpty() && filesJSONArray != null) {
-                                installFromPackagedFile(activity, compressedType, type, source, identifier, filesJSONArray);
-                                loadVersions(type, controller, identifier, defaultItem);
-                            }
-                        }
-                        if (deleteSource) FileUtils.delete(source);
-                        break;
-                    }
-                }
-            }
-            catch (JSONException e) {}
+            installComponentFromFilePath(type, controller, defaultItem, path);
         });
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         activity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+    }
+
+    public static void installComponentFromFilePath(final Type type, final ComponentVersionController controller, final String defaultItem, final String path) {
+        final Context context = controller.getContext();
+        try {
+            File source = new File(path);
+            boolean deleteSource = false;
+            switch (type) {
+                case SOUNDFONT: {
+                    String filename = FileUtils.getName(path);
+                    File destination = new File(getComponentDir(type, context), filename);
+                    if (destination.isFile()) FileUtils.delete(destination);
+                    if (FileUtils.copy(source, destination)) loadVersions(type, controller, parseDisplayText(type, filename), defaultItem);
+                    break;
+                }
+                case ADRENOTOOLS_DRIVER: {
+                    byte[] manifestData = ZipUtils.read(source, "*.json");
+                    if (manifestData != null) {
+                        JSONObject manifestJSONObject = new JSONObject(new String(manifestData));
+                        String filename = manifestJSONObject.optString("name", manifestJSONObject.optString("libraryName", ""));
+                        File destination = new File(getComponentDir(type, context), filename);
+                        if (destination.isDirectory()) FileUtils.delete(destination);
+                        destination.mkdirs();
+                        if (ZipUtils.extract(source, destination)) loadVersions(type, controller, filename, defaultItem);
+                    }
+                    break;
+                }
+                case BOX64:
+                    AtomicReference<String> filenameRef = new AtomicReference<>("");
+                    byte[] zippedContent = ZipUtils.readFirst(source, filenameRef);
+                    if (zippedContent != null) {
+                        deleteSource = true;
+                        source = new File(context.getCacheDir(), filenameRef.get());
+                        FileUtils.write(source, zippedContent);
+                    }
+                default: {
+                    TarCompressorUtils.Type compressedType = TarCompressorUtils.Type.ZSTD;
+                    byte[] manifestData = TarCompressorUtils.read(compressedType, source, "*.json");
+                    if (manifestData == null) manifestData = TarCompressorUtils.read(compressedType = TarCompressorUtils.Type.XZ, source, "*.json");
+                    if (manifestData != null) {
+                        JSONObject manifestJSONObject = new JSONObject(new String(manifestData));
+                        String contentType = manifestJSONObject.optString("type", "").toUpperCase(Locale.ENGLISH);
+                        String identifier = StringUtils.parseIdentifier(manifestJSONObject.optString("versionName", ""));
+                        JSONArray filesJSONArray = manifestJSONObject.optJSONArray("files");
+
+                        if (contentType.equals(type.name()) && !identifier.isEmpty() && filesJSONArray != null) {
+                            installFromPackagedFile(context, compressedType, type, source, identifier, filesJSONArray);
+                            loadVersions(type, controller, identifier, defaultItem);
+                        }
+                    }
+                    if (deleteSource) FileUtils.delete(source);
+                    break;
+                }
+            }
+        }
+        catch (JSONException e) {}
     }
 
     private static void showDownloadableListDialog(Type type, final ComponentVersionController controller, final String defaultItem) {

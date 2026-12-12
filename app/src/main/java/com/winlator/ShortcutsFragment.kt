@@ -90,9 +90,11 @@ import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
+import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.theme.WinlatorTheme
+import com.winlator.win32.MSLink
 import java.io.File
 import java.util.Stack
 import java.util.concurrent.Executors
@@ -820,6 +822,19 @@ class ShortcutsFragment : Fragment() {
                 }
             },
         )
+        if (!item.file.isDirectory) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.file_location)) },
+                leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_folder_open), null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = { openFileLocation(item) },
+            )
+        }
+    }
+
+    private fun openFileLocation(shortcut: Shortcut) {
+        val linkInfo = MSLink.extractLinkInfo(shortcut.linkFile) ?: return
+        val startPath = FileUtils.getDirname(WineUtils.dosToUnixPath(linkInfo.targetPath, shortcut.container))
+        (requireActivity() as BaseActivity).openFileManager(shortcut.container, startPath)
     }
 
     private fun runFromShortcut(shortcut: Shortcut) {
