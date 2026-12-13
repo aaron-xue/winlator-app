@@ -105,3 +105,76 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.5.1'
     implementation 'androidx.savedstate:savedstate-ktx:1.2.1'
 }
+
+abstract class FetchRootfsTask extends DefaultTask {
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputFile
+    abstract RegularFileProperty getOutputFile()
+
+    static String digestOf(File file) {
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.withInputStream { input ->
+            byte[] buffer = new byte[1 << 16]
+            int read
+            while ((read = input.read(buffer)) >= 0) digest.update(buffer, 0, read)
+        }
+        digest.digest().collect { String.format("%02x", it & 0xff) }.join()
+    }
+
+    static void download(File target, String url, String expected) {
+        if (target.isFile() && digestOf(target) == expected) return
+
+        target.parentFile.mkdirs()
+        def staging = new File(target.parentFile, target.name + ".part")
+
+        def trustManager = [
+            getAcceptedIssuers: { new java.security.cert.X509Certificate[0] },
+            checkClientTrusted: { chain, authType -> },
+            checkServerTrusted: { chain, authType -> }
+        ] as javax.net.ssl.X509TrustManager
+        def sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
+        sslContext.init(null, [trustManager] as javax.net.ssl.TrustManager[], new java.security.SecureRandom())
+
+        def connection = new URL(url).openConnection()
+        if (connection instanceof javax.net.ssl.HttpsURLConnection) {
+            connection.setSSLSocketFactory(sslContext.getSocketFactory())
+            connection.setHostnameVerifier({ hostname, session -> true } as javax.net.ssl.HostnameVerifier)
+        }
+        connection.getInputStream().withStream { input ->
+            staging.withOutputStream { output -> output << input }
+        }
+
+        def actual = digestOf(staging)
+        if (actual != expected) {
+            staging.delete()
+            throw new GradleException("rootfs.tzst from ${url} has checksum ${actual}, expected ${expected}")
+        }
+        target.delete()
+        staging.renameTo(target)
+    }
+
+    @TaskAction
+    void fetch() {
+        download(outputFile.get().asFile, url.get(), sha256.get())
+    }
+}
+
+def rootfsPin = rootProject.file("tools/rootfs.version").readLines()
+        .collect { it.trim() }
+        .findAll { !it.isEmpty() }
+def rootfsFile = layout.projectDirectory.file("src/main/assets/rootfs.tzst")
+
+def fetchRootfs = tasks.register("fetchRootfs", FetchRootfsTask) {
+    url.set(rootfsPin[0])
+    sha256.set(rootfsPin[1])
+    outputFile.set(rootfsFile)
+}
+
+tasks.named('preBuild') {
+    dependsOn fetchRootfs
+}
