@@ -151,24 +151,69 @@ abstract class FetchRootfsTask extends DefaultTask {
         return urls
     }
 
-    static long resolveContentLength(java.net.HttpURLConnection connection, long existing) {
+    static final int SEGMENTS = 8
+    static final int MAX_SEGMENT_RETRIES = 3
+
+    static java.net.HttpURLConnection openConnection(String url, javax.net.ssl.SSLContext sslContext) {
+        java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new URL(url).openConnection()
+        connection.setConnectTimeout(15000)
+        connection.setReadTimeout(60000)
+        connection.setInstanceFollowRedirects(true)
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+        if (connection instanceof javax.net.ssl.HttpsURLConnection) {
+            connection.setSSLSocketFactory(sslContext.getSocketFactory())
+            connection.setHostnameVerifier({ hostname, session -> true } as javax.net.ssl.HostnameVerifier)
+        }
+        return connection
+    }
+
+    static long parseContentRangeTotal(java.net.HttpURLConnection connection) {
         String contentRange = connection.getHeaderField("Content-Range")
-        if (contentRange != null) {
-            int slash = contentRange.lastIndexOf('/')
-            if (slash >= 0 && slash + 1 < contentRange.length()) {
-                String totalStr = contentRange.substring(slash + 1).trim()
-                if (totalStr != "*") {
-                    try {
-                        return Long.parseLong(totalStr)
-                    }
-                    catch (NumberFormatException ignored) {}
+        if (contentRange == null) return -1
+        int slash = contentRange.lastIndexOf('/')
+        if (slash >= 0 && slash + 1 < contentRange.length()) {
+            String totalStr = contentRange.substring(slash + 1).trim()
+            if (totalStr != "*") {
+                try {
+                    return Long.parseLong(totalStr)
                 }
+                catch (NumberFormatException ignored) {}
             }
         }
-
-        long contentLength = connection.getContentLengthLong()
-        if (contentLength >= 0) return existing + contentLength
         return -1
+    }
+
+    static long probeTotalSize(String url, javax.net.ssl.SSLContext sslContext) {
+        java.net.HttpURLConnection connection = openConnection(url, sslContext)
+        connection.setRequestProperty("Range", "bytes=0-0")
+        try {
+            int code = connection.getResponseCode()
+            if (code == 206) return parseContentRangeTotal(connection)
+            if (code == 200) return connection.getContentLengthLong()
+        }
+        finally {
+            connection.disconnect()
+        }
+        return -1
+    }
+
+    static void cleanupStaging(File staging) {
+        staging.delete()
+        File[] files = staging.parentFile.listFiles()
+        if (files != null) {
+            for (f in files) {
+                if (f.name.startsWith(staging.name + ".seg")) f.delete()
+            }
+        }
+    }
+
+    static long sumSegmentSizes(File staging, int count) {
+        long sum = 0
+        for (int i = 0; i < count; i++) {
+            File f = new File(staging.parentFile, staging.name + ".seg" + i)
+            if (f.isFile()) sum += f.length()
+        }
+        return sum
     }
 
     void download(File target, String url, String expected) {
@@ -190,56 +235,199 @@ abstract class FetchRootfsTask extends DefaultTask {
 
         for (candidate in mirrorUrls(url)) {
             try {
-                if (downloadFrom(staging, candidate, sslContext)) {
-                    def actual = digestOf(staging)
-                    if (actual == expected) {
-                        target.delete()
-                        staging.renameTo(target)
-                        logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
-                        return
-                    }
-                    logger.warn("rootfs.tzst from ${candidate} has checksum ${actual}, expected ${expected}; trying next source")
-                    staging.delete()
+                if (!downloadFrom(staging, candidate, sslContext)) {
+                    logger.warn("Download from ${candidate} incomplete; trying next source")
+                    continue
                 }
+
+                def actual = digestOf(staging)
+                if (actual == expected) {
+                    target.delete()
+                    staging.renameTo(target)
+                    logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
+                    return
+                }
+                logger.warn("rootfs.tzst from ${candidate} has checksum ${actual}, expected ${expected}; trying next source")
+                cleanupStaging(staging)
             }
             catch (Exception e) {
                 logger.warn("Failed to download rootfs.tzst from ${candidate}: ${e.message}; trying next source")
             }
         }
 
-        staging.delete()
+        cleanupStaging(staging)
         throw new GradleException("Failed to download rootfs.tzst from any source")
     }
 
     boolean downloadFrom(File staging, String url, javax.net.ssl.SSLContext sslContext) {
+        long total = probeTotalSize(url, sslContext)
+        if (total > 0) {
+            return downloadSegmented(staging, url, sslContext, total)
+        }
+        return downloadSingle(staging, url, sslContext)
+    }
+
+    boolean downloadSegmented(File staging, String url, javax.net.ssl.SSLContext sslContext, long total) {
+        long chunk = (total + SEGMENTS - 1) / SEGMENTS
+        int count = (int) Math.ceil((double) total / chunk)
+        if (count < 1) count = 1
+
+        logger.lifecycle("Downloading rootfs.tzst (${formatSize(total)}) from ${url} (${count} threads)")
+
+        def failures = new java.util.concurrent.atomic.AtomicInteger(0)
+        def done = new java.util.concurrent.CountDownLatch(count)
+        def progressDone = new java.util.concurrent.atomic.AtomicBoolean(false)
+
+        Thread progressThread = new Thread({
+            long lastLogged = -1
+            while (!progressDone.get()) {
+                try {
+                    Thread.sleep(2000)
+                }
+                catch (InterruptedException ignored) {
+                    break
+                }
+                long downloaded = sumSegmentSizes(staging, count)
+                if (downloaded != lastLogged) {
+                    lastLogged = downloaded
+                    int percent = (int) (downloaded * 100 / total)
+                    logger.lifecycle("Downloading rootfs.tzst: ${percent}% (${formatSize(downloaded)} / ${formatSize(total)})")
+                }
+            }
+        } as Runnable)
+        progressThread.start()
+
+        for (int i = 0; i < count; i++) {
+            long start = i * chunk
+            long end = Math.min(start + chunk - 1, total - 1)
+            File segFile = new File(staging.parentFile, staging.name + ".seg" + i)
+            int idx = i
+            Thread t = new Thread({
+                try {
+                    if (!downloadSegment(segFile, url, sslContext, start, end)) {
+                        failures.incrementAndGet()
+                    }
+                }
+                catch (Exception e) {
+                    logger.warn("Segment ${idx} failed: ${e.message}")
+                    failures.incrementAndGet()
+                }
+                finally {
+                    done.countDown()
+                }
+            } as Runnable)
+            t.start()
+        }
+
+        try {
+            done.await()
+        }
+        catch (InterruptedException e) {
+            progressDone.set(true)
+            Thread.currentThread().interrupt()
+            return false
+        }
+
+        progressDone.set(true)
+        try {
+            progressThread.join(3000)
+        }
+        catch (InterruptedException ignored) {}
+
+        if (failures.get() > 0) {
+            logger.warn("Segmented download from ${url} finished with ${failures.get()} failed segment(s)")
+            return false
+        }
+
+        return assembleSegments(staging, count)
+    }
+
+    boolean downloadSegment(File segFile, String url, javax.net.ssl.SSLContext sslContext, long start, long end) {
+        long expected = end - start + 1
+        for (int attempt = 1; attempt <= MAX_SEGMENT_RETRIES; attempt++) {
+            if (segFile.isFile() && segFile.length() >= expected) return true
+
+            long offset = segFile.isFile() ? segFile.length() : 0L
+            long resumeStart = start + offset
+            if (resumeStart > end) return true
+
+            java.net.HttpURLConnection connection = null
+            try {
+                connection = openConnection(url, sslContext)
+                connection.setRequestProperty("Range", "bytes=${resumeStart}-${end}")
+                int code = connection.getResponseCode()
+                if (code == 416) return true
+                if (code != 206) {
+                    throw new IOException("Unexpected response ${code} for range ${resumeStart}-${end}")
+                }
+
+                connection.getInputStream().withStream { input ->
+                    new FileOutputStream(segFile, true).withStream { output ->
+                        byte[] buffer = new byte[1 << 16]
+                        int read
+                        while ((read = input.read(buffer)) >= 0) output.write(buffer, 0, read)
+                    }
+                }
+
+                if (segFile.isFile() && segFile.length() >= expected) return true
+            }
+            catch (Exception e) {
+                if (attempt == MAX_SEGMENT_RETRIES) {
+                    logger.warn("Segment ${start}-${end} failed after ${attempt} attempt(s): ${e.message}")
+                }
+            }
+            finally {
+                if (connection != null) connection.disconnect()
+            }
+        }
+        return false
+    }
+
+    boolean assembleSegments(File staging, int count) {
+        for (int i = 0; i < count; i++) {
+            File segFile = new File(staging.parentFile, staging.name + ".seg" + i)
+            if (!segFile.isFile()) return false
+        }
+
+        byte[] buffer = new byte[1 << 16]
+        staging.withOutputStream { out ->
+            for (int i = 0; i < count; i++) {
+                File segFile = new File(staging.parentFile, staging.name + ".seg" + i)
+                segFile.withInputStream { input ->
+                    int read
+                    while ((read = input.read(buffer)) >= 0) out.write(buffer, 0, read)
+                }
+            }
+        }
+
+        for (int i = 0; i < count; i++) {
+            new File(staging.parentFile, staging.name + ".seg" + i).delete()
+        }
+        return true
+    }
+
+    boolean downloadSingle(File staging, String url, javax.net.ssl.SSLContext sslContext) {
         long existing = staging.isFile() ? staging.length() : 0L
 
-        java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new URL(url).openConnection()
-        connection.setConnectTimeout(15000)
-        connection.setReadTimeout(60000)
-        connection.setInstanceFollowRedirects(true)
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+        java.net.HttpURLConnection connection = openConnection(url, sslContext)
         if (existing > 0) connection.setRequestProperty("Range", "bytes=${existing}-")
-        if (connection instanceof javax.net.ssl.HttpsURLConnection) {
-            connection.setSSLSocketFactory(sslContext.getSocketFactory())
-            connection.setHostnameVerifier({ hostname, session -> true } as javax.net.ssl.HostnameVerifier)
-        }
 
         int code = connection.getResponseCode()
-        if (code == 416) {
-            logger.lifecycle("rootfs.tzst already fully downloaded from ${url}")
-            return true
-        }
+        if (code == 416) return true
 
         boolean append
         long contentLength
         if (code == 206) {
             append = true
-            contentLength = resolveContentLength(connection, existing)
+            contentLength = parseContentRangeTotal(connection)
+            if (contentLength < 0) {
+                long cl = connection.getContentLengthLong()
+                contentLength = cl >= 0 ? existing + cl : -1
+            }
         }
         else if (code == 200) {
             append = false
-            contentLength = resolveContentLength(connection, 0L)
+            contentLength = connection.getContentLengthLong()
         }
         else {
             logger.warn("Unexpected response ${code} from ${url}")
