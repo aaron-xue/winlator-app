@@ -131,7 +131,7 @@ abstract class FetchRootfsTask extends DefaultTask {
         def units = ["KB", "MB", "GB", "TB"]
         double value = bytes
         int i = -1
-        while (value >= 1024 && i < units.length - 1) {
+        while (value >= 1024 && i < units.size() - 1) {
             value /= 1024
             i++
         }

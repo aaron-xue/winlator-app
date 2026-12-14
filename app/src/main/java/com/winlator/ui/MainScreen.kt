@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +51,10 @@ private val settingsNavItems = listOf(
     NavItem(R.id.menu_item_about, R.drawable.icon_about, R.string.about),
 )
 
+object HomeScreenState {
+    val hasShortcuts = mutableStateOf(false)
+}
+
 @Composable
 fun MainScreen(
     selectedItemId: Int,
@@ -66,6 +71,7 @@ fun MainScreen(
 
     val toolbarBackground = MaterialTheme.colorScheme.surface
     val toolbarContentColor = MaterialTheme.colorScheme.onSurface
+    val homeContentColor = if (HomeScreenState.hasShortcuts.value) Color.White else toolbarContentColor
 
     Row(Modifier.fillMaxSize()) {
         if (showSettings) {
@@ -86,12 +92,13 @@ fun MainScreen(
                         fragmentContainer()
                     }
                     Box(Modifier.fillMaxWidth()) {
-                        MainToolbar(showSettings = false, background = toolbarBackground, contentColor = toolbarContentColor, onToolbarReady = onToolbarReady)
+                        MainToolbar(showSettings = false, background = toolbarBackground, contentColor = homeContentColor, onToolbarReady = onToolbarReady)
                         TopIcon(
                             painter = R.drawable.icon_settings,
                             description = stringResource(R.string.settings),
                             onClick = { onNavigate(R.id.menu_item_settings) },
                             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
+                            tint = homeContentColor,
                         )
                     }
                 }
@@ -114,8 +121,8 @@ private fun MainToolbar(
                 if (showSettings) {
                     title = context.getString(R.string.app_name)
                     setBackgroundColor(background.toArgb())
-                    setTitleTextColor(contentColor.toArgb())
                 }
+                setTitleTextColor(contentColor.toArgb())
                 val density = context.resources.displayMetrics.density
                 val contentInset = (16f * density).toInt()
                 val startInset = ((if (showSettings) 16f else 20f) * density).toInt()
@@ -134,6 +141,12 @@ private fun MainToolbar(
                     title = spannable
                 }
                 onToolbarReady(this)
+            }
+        },
+        update = { toolbar ->
+            toolbar.setTitleTextColor(contentColor.toArgb())
+            if (showSettings) {
+                toolbar.setBackgroundColor(background.toArgb())
             }
         },
         modifier = Modifier.fillMaxWidth(),
@@ -177,6 +190,7 @@ private fun TopIcon(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onBackground,
 ) {
     Box(
         modifier = modifier
@@ -189,7 +203,7 @@ private fun TopIcon(
             painter = painterResource(painter),
             contentDescription = description,
             modifier = Modifier.size(22.dp),
-            tint = MaterialTheme.colorScheme.onBackground,
+            tint = tint,
         )
     }
 }

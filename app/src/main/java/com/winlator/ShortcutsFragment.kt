@@ -92,6 +92,7 @@ import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.HomeScreenState
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.win32.MSLink
@@ -150,6 +151,7 @@ class ShortcutsFragment : Fragment() {
 
     fun refreshContent() {
         itemsList = loadItems()
+        HomeScreenState.hasShortcuts.value = itemsList.isNotEmpty()
     }
 
     private fun loadItems(): List<Shortcut> {
@@ -430,6 +432,7 @@ class ShortcutsFragment : Fragment() {
             Text(
                 text = stringResource(R.string.no_items_to_display),
                 style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = textAlign,
             )
         }
@@ -484,11 +487,12 @@ class ShortcutsFragment : Fragment() {
     private fun ShortcutShelfSlot(size: Dp) {
         val radius = size * 0.15f
         val shape = RoundedCornerShape(radius)
-        val dashColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        val onSurface = MaterialTheme.colorScheme.onSurface
+        val dashColor = onSurface.copy(alpha = 0.45f)
         Box(
             Modifier
                 .size(size)
-                .background(Brush.linearGradient(listOf(Color(0xFF232327), Color(0xFF141418))), shape)
+                .background(Brush.linearGradient(listOf(onSurface.copy(alpha = 0.16f), onSurface.copy(alpha = 0.07f))), shape)
                 .drawBehind {
                     drawRoundRect(
                         color = dashColor,
@@ -507,7 +511,7 @@ class ShortcutsFragment : Fragment() {
                 Icons.Outlined.VideogameAsset,
                 contentDescription = null,
                 modifier = Modifier.size(size * 0.36f),
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.32f),
+                tint = onSurface.copy(alpha = 0.85f),
             )
         }
     }
@@ -515,12 +519,13 @@ class ShortcutsFragment : Fragment() {
     @Composable
     private fun ShortcutShelfCard(size: Dp, tilt: Float, alpha: Float) {
         val shape = RoundedCornerShape(size * 0.15f)
+        val onSurface = MaterialTheme.colorScheme.onSurface
         Box(
             Modifier
                 .size(size)
                 .rotate(tilt)
-                .background(Brush.linearGradient(listOf(Color(0xFF26262A), Color(0xFF16161A))), shape, alpha)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f), shape),
+                .background(Brush.linearGradient(listOf(onSurface.copy(alpha = 0.20f), onSurface.copy(alpha = 0.09f))), shape, alpha)
+                .border(1.dp, onSurface.copy(alpha = 0.35f), shape),
         )
     }
 
