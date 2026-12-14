@@ -126,8 +126,23 @@ abstract class FetchRootfsTask extends DefaultTask {
         digest.digest().collect { String.format("%02x", it & 0xff) }.join()
     }
 
-    static void download(File target, String url, String expected) {
-        if (target.isFile() && digestOf(target) == expected) return
+    static String formatSize(long bytes) {
+        if (bytes < 1024) return "${bytes} B"
+        def units = ["KB", "MB", "GB", "TB"]
+        double value = bytes
+        int i = -1
+        while (value >= 1024 && i < units.length - 1) {
+            value /= 1024
+            i++
+        }
+        return String.format("%.1f %s", value, units[i])
+    }
+
+    void download(File target, String url, String expected) {
+        if (target.isFile() && digestOf(target) == expected) {
+            logger.lifecycle("rootfs.tzst already downloaded (${formatSize(target.length())})")
+            return
+        }
 
         target.parentFile.mkdirs()
         def staging = new File(target.parentFile, target.name + ".part")
@@ -145,8 +160,33 @@ abstract class FetchRootfsTask extends DefaultTask {
             connection.setSSLSocketFactory(sslContext.getSocketFactory())
             connection.setHostnameVerifier({ hostname, session -> true } as javax.net.ssl.HostnameVerifier)
         }
+
+        long contentLength = connection.getContentLengthLong()
+        if (contentLength > 0) {
+            logger.lifecycle("Downloading rootfs.tzst (${formatSize(contentLength)}) from ${url}")
+        } else {
+            logger.lifecycle("Downloading rootfs.tzst from ${url}")
+        }
+
+        byte[] buffer = new byte[1 << 16]
+        long total = 0
+        int lastReported = -5
+
         connection.getInputStream().withStream { input ->
-            staging.withOutputStream { output -> output << input }
+            staging.withOutputStream { output ->
+                int read
+                while ((read = input.read(buffer)) >= 0) {
+                    output.write(buffer, 0, read)
+                    total += read
+                    if (contentLength > 0) {
+                        int percent = (int) (total * 100 / contentLength)
+                        if (percent - lastReported >= 5) {
+                            lastReported = percent
+                            logger.lifecycle("Downloading rootfs.tzst: ${percent}% (${formatSize(total)} / ${formatSize(contentLength)})")
+                        }
+                    }
+                }
+            }
         }
 
         def actual = digestOf(staging)
@@ -156,6 +196,7 @@ abstract class FetchRootfsTask extends DefaultTask {
         }
         target.delete()
         staging.renameTo(target)
+        logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
     }
 
     @TaskAction
