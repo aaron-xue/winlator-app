@@ -23,7 +23,8 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class GeneralComponents {
-    private static final String INSTALLABLE_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s";
+    private static final String JSDELIVR_COMPONENTS_URL = "https://cdn.jsdelivr.net/gh/brunodev85/winlator@main/installable_components/%s";
+    private static final String RAW_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s";
 
     public interface ComponentVersionController {
         Context getContext();
@@ -223,8 +224,7 @@ public abstract class GeneralComponents {
     public static void downloadComponentFile(final Type type, final String filename, final ComponentVersionController controller, final String defaultItem) {
         final Activity activity = (Activity)controller.getContext();
         File destination = new File(getComponentDir(type, activity), filename);
-        if (destination.isFile()) destination.delete();
-        HttpUtils.download(activity, String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/"+filename), destination, (success) -> {
+        HttpUtils.download(activity, getRemoteComponentUrls(type, filename), destination, (success) -> {
             if (success) {
                 loadVersions(type, controller, parseDisplayText(type, filename), defaultItem);
             }
@@ -232,8 +232,11 @@ public abstract class GeneralComponents {
         });
     }
 
-    public static String getRemoteComponentsUrl(final Type type) {
-        return String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/index.txt");
+    public static ArrayList<String> getRemoteComponentUrls(final Type type, final String filename) {
+        ArrayList<String> urls = new ArrayList<>();
+        urls.add(String.format(JSDELIVR_COMPONENTS_URL, type.lowerName()+"/"+filename));
+        urls.add(String.format(RAW_COMPONENTS_URL, type.lowerName()+"/"+filename));
+        return urls;
     }
 
     private static void installFromPackagedFile(Context context, TarCompressorUtils.Type compressedType, final Type type, File originFile, String identifier, JSONArray filesJSONArray) throws JSONException {
@@ -365,7 +368,7 @@ public abstract class GeneralComponents {
         final Activity activity = (Activity)controller.getContext();
         final PreloaderDialog preloaderDialog = new PreloaderDialog(activity);
         preloaderDialog.show(R.string.loading);
-        HttpUtils.download(String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/index.txt"), (content) -> activity.runOnUiThread(() -> {
+        HttpUtils.download(getRemoteComponentUrls(type, "index.txt"), (content) -> activity.runOnUiThread(() -> {
             preloaderDialog.close();
             if (content != null) {
                 if (content.isEmpty()) {

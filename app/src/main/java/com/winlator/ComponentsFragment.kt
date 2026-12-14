@@ -118,7 +118,7 @@ class ComponentsFragment : Fragment() {
         ComponentsRefreshState.refreshing.value = true
         ComponentsRefreshState.loadFailed.value = false
         viewLifecycleOwner.lifecycleScope.launch {
-            val filenames = Network.downloadString(GeneralComponents.getRemoteComponentsUrl(type))
+            val filenames = Network.downloadString(GeneralComponents.getRemoteComponentUrls(type, "index.txt"))
             if (filenames == null) {
                 ComponentsRefreshState.loadFailed.value = true
             } else {
