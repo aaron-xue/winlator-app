@@ -140,13 +140,19 @@ abstract class FetchRootfsTask extends DefaultTask {
         return String.format("%.1f %s", value, units[i])
     }
 
-    static List<String> mirrorUrls(String url) {
-        // 国内加速代理优先，原始 GitHub 地址作为兜底（海外环境仍可直连）
+    static List<String> proxyUrls(String url) {
+        // 国内加速代理
         def proxies = ["https://gh-proxy.com/", "https://ghfast.top/"]
         def urls = []
         if (url.startsWith("https://github.com/")) {
             for (proxy in proxies) urls.add(proxy + url)
         }
+        return urls
+    }
+
+    static List<String> mirrorUrls(String url) {
+        // 加速代理优先，原始 GitHub 地址作为兜底（海外环境仍可直连）
+        def urls = proxyUrls(url)
         urls.add(url)
         return urls
     }
@@ -233,7 +239,33 @@ abstract class FetchRootfsTask extends DefaultTask {
         def sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
         sslContext.init(null, [trustManager] as javax.net.ssl.TrustManager[], new java.security.SecureRandom())
 
-        for (candidate in mirrorUrls(url)) {
+        def sources = mirrorUrls(url)
+        def fastSources = proxyUrls(url)
+        if (fastSources.isEmpty()) fastSources = sources
+
+        // 第一阶段：主源并发分段，分段失败轮转备用源，靠末尾 SHA-256 兜底
+        try {
+            if (downloadFromSources(staging, fastSources, sslContext)) {
+                def actual = digestOf(staging)
+                if (actual == expected) {
+                    target.delete()
+                    staging.renameTo(target)
+                    logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
+                    return
+                }
+                logger.warn("rootfs.tzst checksum mismatch across mirrors (${actual} != ${expected}); falling back to single-source download")
+            }
+            else {
+                logger.warn("Multi-source download incomplete; falling back to single-source download")
+            }
+        }
+        catch (Exception e) {
+            logger.warn("Multi-source download failed: ${e.message}; falling back to single-source download")
+        }
+        cleanupStaging(staging)
+
+        // 第二阶段：单源串行回退（保证内容一致）
+        for (candidate in sources) {
             try {
                 if (!downloadFrom(staging, candidate, sslContext)) {
                     logger.warn("Download from ${candidate} incomplete; trying next source")
@@ -259,20 +291,49 @@ abstract class FetchRootfsTask extends DefaultTask {
         throw new GradleException("Failed to download rootfs.tzst from any source")
     }
 
+    boolean downloadFromSources(File staging, List<String> sources, javax.net.ssl.SSLContext sslContext) {
+        if (sources.isEmpty()) return false
+
+        long total = -1
+        for (src in sources) {
+            try {
+                total = probeTotalSize(src, sslContext)
+            }
+            catch (Exception e) {
+                logger.warn("Probing ${src} failed: ${e.message}")
+            }
+            if (total > 0) break
+        }
+
+        if (total <= 0) {
+            for (src in sources) {
+                if (downloadSingle(staging, src, sslContext)) return true
+            }
+            return false
+        }
+
+        return downloadSegmentedMulti(staging, sources, sslContext, total)
+    }
+
     boolean downloadFrom(File staging, String url, javax.net.ssl.SSLContext sslContext) {
         long total = probeTotalSize(url, sslContext)
         if (total > 0) {
-            return downloadSegmented(staging, url, sslContext, total)
+            return downloadSegmentedMulti(staging, [url], sslContext, total)
         }
         return downloadSingle(staging, url, sslContext)
     }
 
-    boolean downloadSegmented(File staging, String url, javax.net.ssl.SSLContext sslContext, long total) {
+    boolean downloadSegmentedMulti(File staging, List<String> sources, javax.net.ssl.SSLContext sslContext, long total) {
         long chunk = (total + SEGMENTS - 1) / SEGMENTS
         int count = (int) Math.ceil((double) total / chunk)
         if (count < 1) count = 1
 
-        logger.lifecycle("Downloading rootfs.tzst (${formatSize(total)}) from ${url} (${count} threads)")
+        if (sources.size() > 1) {
+            logger.lifecycle("Downloading rootfs.tzst (${formatSize(total)}) from ${sources[0]} with ${sources.size() - 1} fallback mirror(s) (${count} threads)")
+        }
+        else {
+            logger.lifecycle("Downloading rootfs.tzst (${formatSize(total)}) from ${sources[0]} (${count} threads)")
+        }
 
         def failures = new java.util.concurrent.atomic.AtomicInteger(0)
         def done = new java.util.concurrent.CountDownLatch(count)
@@ -304,7 +365,7 @@ abstract class FetchRootfsTask extends DefaultTask {
             int idx = i
             Thread t = new Thread({
                 try {
-                    if (!downloadSegment(segFile, url, sslContext, start, end)) {
+                    if (!downloadSegmentMulti(segFile, sources, sslContext, start, end)) {
                         failures.incrementAndGet()
                     }
                 }
@@ -335,22 +396,24 @@ abstract class FetchRootfsTask extends DefaultTask {
         catch (InterruptedException ignored) {}
 
         if (failures.get() > 0) {
-            logger.warn("Segmented download from ${url} finished with ${failures.get()} failed segment(s)")
+            logger.warn("Segmented download finished with ${failures.get()} failed segment(s)")
             return false
         }
 
         return assembleSegments(staging, count)
     }
 
-    boolean downloadSegment(File segFile, String url, javax.net.ssl.SSLContext sslContext, long start, long end) {
+    boolean downloadSegmentMulti(File segFile, List<String> sources, javax.net.ssl.SSLContext sslContext, long start, long end) {
         long expected = end - start + 1
-        for (int attempt = 1; attempt <= MAX_SEGMENT_RETRIES; attempt++) {
+        int maxAttempts = Math.max(sources.size() * 2, MAX_SEGMENT_RETRIES)
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
             if (segFile.isFile() && segFile.length() >= expected) return true
 
             long offset = segFile.isFile() ? segFile.length() : 0L
             long resumeStart = start + offset
             if (resumeStart > end) return true
 
+            String url = sources[attempt % sources.size()]
             java.net.HttpURLConnection connection = null
             try {
                 connection = openConnection(url, sslContext)
@@ -358,7 +421,7 @@ abstract class FetchRootfsTask extends DefaultTask {
                 int code = connection.getResponseCode()
                 if (code == 416) return true
                 if (code != 206) {
-                    throw new IOException("Unexpected response ${code} for range ${resumeStart}-${end}")
+                    throw new IOException("Unexpected response ${code} from ${url}")
                 }
 
                 connection.getInputStream().withStream { input ->
@@ -372,8 +435,8 @@ abstract class FetchRootfsTask extends DefaultTask {
                 if (segFile.isFile() && segFile.length() >= expected) return true
             }
             catch (Exception e) {
-                if (attempt == MAX_SEGMENT_RETRIES) {
-                    logger.warn("Segment ${start}-${end} failed after ${attempt} attempt(s): ${e.message}")
+                if (attempt == maxAttempts - 1) {
+                    logger.warn("Segment ${start}-${end} failed after ${attempt + 1} attempt(s): ${e.message}")
                 }
             }
             finally {
