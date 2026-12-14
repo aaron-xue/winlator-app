@@ -140,6 +140,37 @@ abstract class FetchRootfsTask extends DefaultTask {
         return String.format("%.1f %s", value, units[i])
     }
 
+    static List<String> mirrorUrls(String url) {
+        // 国内加速代理优先，原始 GitHub 地址作为兜底（海外环境仍可直连）
+        def proxies = ["https://gh-proxy.com/", "https://ghfast.top/"]
+        def urls = []
+        if (url.startsWith("https://github.com/")) {
+            for (proxy in proxies) urls.add(proxy + url)
+        }
+        urls.add(url)
+        return urls
+    }
+
+    static long resolveContentLength(java.net.HttpURLConnection connection, long existing) {
+        String contentRange = connection.getHeaderField("Content-Range")
+        if (contentRange != null) {
+            int slash = contentRange.lastIndexOf('/')
+            if (slash >= 0 && slash + 1 < contentRange.length()) {
+                String totalStr = contentRange.substring(slash + 1).trim()
+                if (totalStr != "*") {
+                    try {
+                        return Long.parseLong(totalStr)
+                    }
+                    catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+
+        long contentLength = connection.getContentLengthLong()
+        if (contentLength >= 0) return existing + contentLength
+        return -1
+    }
+
     void download(File target, String url, String expected) {
         if (target.isFile() && digestOf(target) == expected) {
             logger.lifecycle("rootfs.tzst already downloaded (${formatSize(target.length())})")
@@ -157,25 +188,77 @@ abstract class FetchRootfsTask extends DefaultTask {
         def sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
         sslContext.init(null, [trustManager] as javax.net.ssl.TrustManager[], new java.security.SecureRandom())
 
-        def connection = new URL(url).openConnection()
+        for (candidate in mirrorUrls(url)) {
+            try {
+                if (downloadFrom(staging, candidate, sslContext)) {
+                    def actual = digestOf(staging)
+                    if (actual == expected) {
+                        target.delete()
+                        staging.renameTo(target)
+                        logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
+                        return
+                    }
+                    logger.warn("rootfs.tzst from ${candidate} has checksum ${actual}, expected ${expected}; trying next source")
+                    staging.delete()
+                }
+            }
+            catch (Exception e) {
+                logger.warn("Failed to download rootfs.tzst from ${candidate}: ${e.message}; trying next source")
+            }
+        }
+
+        staging.delete()
+        throw new GradleException("Failed to download rootfs.tzst from any source")
+    }
+
+    boolean downloadFrom(File staging, String url, javax.net.ssl.SSLContext sslContext) {
+        long existing = staging.isFile() ? staging.length() : 0L
+
+        java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new URL(url).openConnection()
+        connection.setConnectTimeout(15000)
+        connection.setReadTimeout(60000)
+        connection.setInstanceFollowRedirects(true)
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+        if (existing > 0) connection.setRequestProperty("Range", "bytes=${existing}-")
         if (connection instanceof javax.net.ssl.HttpsURLConnection) {
             connection.setSSLSocketFactory(sslContext.getSocketFactory())
             connection.setHostnameVerifier({ hostname, session -> true } as javax.net.ssl.HostnameVerifier)
         }
 
-        long contentLength = connection.getContentLengthLong()
+        int code = connection.getResponseCode()
+        if (code == 416) {
+            logger.lifecycle("rootfs.tzst already fully downloaded from ${url}")
+            return true
+        }
+
+        boolean append
+        long contentLength
+        if (code == 206) {
+            append = true
+            contentLength = resolveContentLength(connection, existing)
+        }
+        else if (code == 200) {
+            append = false
+            contentLength = resolveContentLength(connection, 0L)
+        }
+        else {
+            logger.warn("Unexpected response ${code} from ${url}")
+            return false
+        }
+
         if (contentLength > 0) {
             logger.lifecycle("Downloading rootfs.tzst (${formatSize(contentLength)}) from ${url}")
-        } else {
+        }
+        else {
             logger.lifecycle("Downloading rootfs.tzst from ${url}")
         }
 
         byte[] buffer = new byte[1 << 16]
-        long total = 0
+        long total = append ? existing : 0L
         int lastReported = -5
 
         connection.getInputStream().withStream { input ->
-            staging.withOutputStream { output ->
+            new FileOutputStream(staging, append).withStream { output ->
                 int read
                 while ((read = input.read(buffer)) >= 0) {
                     output.write(buffer, 0, read)
@@ -190,15 +273,7 @@ abstract class FetchRootfsTask extends DefaultTask {
                 }
             }
         }
-
-        def actual = digestOf(staging)
-        if (actual != expected) {
-            staging.delete()
-            throw new GradleException("rootfs.tzst from ${url} has checksum ${actual}, expected ${expected}")
-        }
-        target.delete()
-        staging.renameTo(target)
-        logger.lifecycle("rootfs.tzst downloaded and verified (${formatSize(target.length())})")
+        return true
     }
 
     @TaskAction
