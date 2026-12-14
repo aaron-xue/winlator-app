@@ -7,11 +7,17 @@ import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 object Network {
     private const val TAG = "Network"
@@ -22,6 +28,10 @@ object Network {
 
     private const val PROBE_CONNECT_TIMEOUT_SECONDS = 3L
     private const val PROBE_READ_TIMEOUT_SECONDS = 5L
+
+    private const val SEGMENT_COUNT = 8
+    private const val MAX_SEGMENT_RETRIES = 3
+    private const val SEGMENT_THRESHOLD = 8L * 1024 * 1024 // 8MB
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -63,23 +73,230 @@ object Network {
         }
     }
 
-    // ---------- 文件下载（多源回退 + 断点续传）----------
+    // ---------- 文件下载（多源回退 + 断点续传 + 大文件分段多线程）----------
 
     suspend fun downloadToFile(url: String, destination: File, onProgress: ((Int) -> Unit)? = null): Boolean =
         downloadToFile(listOf(url), destination, onProgress)
 
     suspend fun downloadToFile(urls: List<String>, destination: File, onProgress: ((Int) -> Unit)? = null): Boolean = withContext(Dispatchers.IO) {
         destination.parentFile?.mkdirs()
-        for (url in urls) {
-            try {
-                if (downloadToFileOnce(url, destination, onProgress)) return@withContext true
-            }
-            catch (e: Exception) {
-                Log.w(TAG, "Failed to download file from $url", e)
+
+        var index = 0
+        while (index < urls.size) {
+            when (val result = probeSource(urls[index])) {
+                is ProbeResult.RangeSupported -> {
+                    if (result.total > SEGMENT_THRESHOLD && downloadSegmented(urls, index, destination, result.total, onProgress)) {
+                        return@withContext true
+                    }
+                    if (downloadSingleFrom(urls, index, destination, onProgress)) return@withContext true
+                    break
+                }
+                is ProbeResult.NoRange -> {
+                    if (downloadSingleFrom(urls, index, destination, onProgress)) return@withContext true
+                    break
+                }
+                is ProbeResult.Unreachable -> index++
             }
         }
+
         if (destination.isFile) destination.delete()
         false
+    }
+
+    private fun downloadSingleFrom(urls: List<String>, startIndex: Int, destination: File, onProgress: ((Int) -> Unit)?): Boolean {
+        for (i in startIndex until urls.size) {
+            try {
+                if (downloadToFileOnce(urls[i], destination, onProgress)) return true
+            }
+            catch (e: Exception) {
+                Log.w(TAG, "Failed to download file from ${urls[i]}", e)
+            }
+        }
+        return false
+    }
+
+    private fun probeSource(url: String): ProbeResult {
+        return try {
+            val request = Request.Builder().url(url).header("Range", "bytes=0-0").build()
+            probeClient.newCall(request).execute().use { response ->
+                when (response.code) {
+                    206 -> ProbeResult.RangeSupported(parseContentRangeTotal(response))
+                    else -> ProbeResult.NoRange
+                }
+            }
+        }
+        catch (e: Exception) {
+            ProbeResult.Unreachable
+        }
+    }
+
+    private fun parseContentRangeTotal(response: Response): Long {
+        val contentRange = response.header("Content-Range") ?: return -1
+        val slash = contentRange.lastIndexOf('/')
+        if (slash < 0 || slash + 1 >= contentRange.length) return -1
+        val totalStr = contentRange.substring(slash + 1).trim()
+        if (totalStr == "*") return -1
+        return totalStr.toLongOrNull() ?: -1
+    }
+
+    private fun downloadSegmented(urls: List<String>, startIndex: Int, destination: File, total: Long, onProgress: ((Int) -> Unit)?): Boolean {
+        val sources = urls.subList(startIndex, urls.size)
+        if (sources.isEmpty()) return false
+
+        val parent = destination.parentFile ?: return false
+        if (!parent.isDirectory()) parent.mkdirs()
+
+        val chunk = (total + SEGMENT_COUNT - 1) / SEGMENT_COUNT
+        val count = maxOf(1, ((total + chunk - 1) / chunk).toInt())
+
+        val failures = AtomicInteger(0)
+        val latch = CountDownLatch(count)
+        val executor = Executors.newFixedThreadPool(SEGMENT_COUNT)
+
+        for (i in 0 until count) {
+            val start = i * chunk
+            val end = minOf(start + chunk - 1, total - 1)
+            val segFile = File(parent, destination.name + ".seg$i")
+            executor.execute {
+                val ok = try {
+                    downloadSegment(segFile, sources, start, end)
+                }
+                catch (e: Exception) {
+                    false
+                }
+                if (!ok) failures.incrementAndGet()
+                latch.countDown()
+            }
+        }
+
+        val progressDone = AtomicBoolean(false)
+        val progressThread = Thread {
+            var lastProgress = -1
+            while (!progressDone.get()) {
+                try {
+                    Thread.sleep(200)
+                }
+                catch (e: InterruptedException) {
+                    break
+                }
+                val progress = (sumSegmentSizes(destination, count) * 100 / total).toInt()
+                if (progress != lastProgress && onProgress != null) {
+                    lastProgress = progress
+                    onProgress(progress)
+                }
+            }
+        }
+        progressThread.start()
+
+        latch.await()
+        progressDone.set(true)
+        try {
+            progressThread.join(1000)
+        }
+        catch (e: InterruptedException) {
+        }
+        executor.shutdownNow()
+
+        if (failures.get() > 0) {
+            cleanupSegments(destination, count)
+            return false
+        }
+        if (!assembleSegments(destination, count)) {
+            cleanupSegments(destination, count)
+            return false
+        }
+        return true
+    }
+
+    private fun downloadSegment(segFile: File, sources: List<String>, start: Long, end: Long): Boolean {
+        val expected = end - start + 1
+        if (segFile.isFile && segFile.length() >= expected) return true
+
+        val maxAttempts = maxOf(sources.size * 2, MAX_SEGMENT_RETRIES)
+        for (attempt in 0 until maxAttempts) {
+            if (segFile.isFile && segFile.length() >= expected) return true
+
+            val offset = if (segFile.isFile) segFile.length() else 0L
+            val resumeStart = start + offset
+            if (resumeStart > end) return true
+
+            val url = sources[attempt % sources.size]
+            val request = Request.Builder().url(url).header("Range", "bytes=$resumeStart-$end").build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 416) return true
+                    if (response.code == 206) {
+                        val body = response.body
+                        if (body != null) {
+                            body.byteStream().use { input ->
+                                FileOutputStream(segFile, true).use { output ->
+                                    val buffer = ByteArray(StreamUtils.BUFFER_SIZE)
+                                    var read = input.read(buffer)
+                                    while (read != -1) {
+                                        output.write(buffer, 0, read)
+                                        read = input.read(buffer)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (segFile.isFile && segFile.length() >= expected) return true
+            }
+            catch (e: Exception) {
+                // 重试，下一次尝试轮转备用源
+            }
+        }
+        return false
+    }
+
+    private fun sumSegmentSizes(destination: File, count: Int): Long {
+        val parent = destination.parentFile ?: return 0
+        var sum = 0L
+        for (i in 0 until count) {
+            val segFile = File(parent, destination.name + ".seg$i")
+            if (segFile.isFile) sum += segFile.length()
+        }
+        return sum
+    }
+
+    private fun cleanupSegments(destination: File, count: Int) {
+        val parent = destination.parentFile ?: return
+        for (i in 0 until count) {
+            File(parent, destination.name + ".seg$i").delete()
+        }
+    }
+
+    private fun assembleSegments(destination: File, count: Int): Boolean {
+        val parent = destination.parentFile ?: return false
+        val staging = File(parent, destination.name + ".part")
+        return try {
+            for (i in 0 until count) {
+                if (!File(parent, destination.name + ".seg$i").isFile) return false
+            }
+
+            val buffer = ByteArray(StreamUtils.BUFFER_SIZE)
+            FileOutputStream(staging).use { out ->
+                for (i in 0 until count) {
+                    FileInputStream(File(parent, destination.name + ".seg$i")).use { input ->
+                        var read = input.read(buffer)
+                        while (read != -1) {
+                            out.write(buffer, 0, read)
+                            read = input.read(buffer)
+                        }
+                    }
+                }
+            }
+
+            if (destination.isFile) destination.delete()
+            if (!staging.renameTo(destination)) return false
+            cleanupSegments(destination, count)
+            true
+        }
+        catch (e: Exception) {
+            staging.delete()
+            false
+        }
     }
 
     private fun downloadToFileOnce(url: String, destination: File, onProgress: ((Int) -> Unit)?): Boolean {
@@ -119,6 +336,13 @@ object Network {
         }
     }
 
+}
+
+// 源探测结果：区分不可达、可达但不支持 Range、支持 Range（附带总大小）
+private sealed class ProbeResult {
+    object Unreachable : ProbeResult()
+    object NoRange : ProbeResult()
+    data class RangeSupported(val total: Long) : ProbeResult()
 }
 
 // DoH（DNS over HTTPS）防污染解析器：通过 HTTPS 向公共 DoH 服务器查询，绕过运营商 DNS 污染
