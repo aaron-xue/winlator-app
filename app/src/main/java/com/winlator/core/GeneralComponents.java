@@ -3,10 +3,7 @@ package com.winlator.core;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
-import android.view.View;
 import android.widget.ArrayAdapter;
-import android.widget.PopupMenu;
 import android.widget.Spinner;
 
 import com.winlator.BaseActivity;
@@ -26,7 +23,6 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class GeneralComponents {
-    public enum InstallMode {DOWNLOAD, FILE, BOTH}
     private static final String INSTALLABLE_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s";
 
     public interface ComponentVersionController {
@@ -106,21 +102,6 @@ public abstract class GeneralComponents {
                 default:
                     return rootDir;
             }
-        }
-
-        private InstallMode getInstallMode() {
-            InstallMode installMode;
-            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {
-                installMode = InstallMode.FILE;
-            }
-            else if (this == Type.WINED3D ||
-                     this == Type.DXVK ||
-                     this == Type.VKD3D ||
-                     this == Type.BOX64) {
-                installMode = InstallMode.BOTH;
-            }
-            else installMode = InstallMode.DOWNLOAD;
-            return installMode;
         }
 
         private boolean isVersioned() {
@@ -235,11 +216,11 @@ public abstract class GeneralComponents {
         }
     }
 
-    private static String parseDisplayText(Type type, String filename) {
+    public static String parseDisplayText(Type type, String filename) {
         return filename.replace(type.lowerName()+"-", "").replace(".tzst", "").replace(".sf2", "");
     }
 
-    private static void downloadComponentFile(final Type type, final String filename, final ComponentVersionController controller, final String defaultItem) {
+    public static void downloadComponentFile(final Type type, final String filename, final ComponentVersionController controller, final String defaultItem) {
         final Activity activity = (Activity)controller.getContext();
         File destination = new File(getComponentDir(type, activity), filename);
         if (destination.isFile()) destination.delete();
@@ -249,6 +230,10 @@ public abstract class GeneralComponents {
             }
             else AppUtils.showToast(activity, R.string.a_network_error_occurred);
         });
+    }
+
+    public static String getRemoteComponentsUrl(final Type type) {
+        return String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/index.txt");
     }
 
     private static void installFromPackagedFile(Context context, TarCompressorUtils.Type compressedType, final Type type, File originFile, String identifier, JSONArray filesJSONArray) throws JSONException {
@@ -355,6 +340,27 @@ public abstract class GeneralComponents {
         catch (JSONException e) {}
     }
 
+    public static Type detectComponentTypeFromFile(final String path) {
+        String filename = FileUtils.getName(path);
+        int separatorIndex = filename.indexOf('-');
+        if (separatorIndex <= 0) return null;
+        String prefix = filename.substring(0, separatorIndex).toLowerCase(Locale.ENGLISH);
+        for (Type type : Type.values()) {
+            if (type.name().toLowerCase(Locale.ENGLISH).equals(prefix)) return type;
+        }
+        return null;
+    }
+
+    public static void installComponentFromRawFile(final Type type, final ComponentVersionController controller, final String defaultItem, final String path) {
+        final Context context = controller.getContext();
+        String filename = FileUtils.getName(path);
+        String identifier = parseDisplayText(type, filename);
+        File destination = new File(getComponentDir(type, context), type.lowerName()+"-"+identifier+".tzst");
+        if (FileUtils.copy(new File(path), destination)) {
+            loadVersions(type, controller, identifier, defaultItem);
+        }
+    }
+
     private static void showDownloadableListDialog(Type type, final ComponentVersionController controller, final String defaultItem) {
         final Activity activity = (Activity)controller.getContext();
         final PreloaderDialog preloaderDialog = new PreloaderDialog(activity);
@@ -380,7 +386,7 @@ public abstract class GeneralComponents {
         }));
     }
 
-    public static void initViews(final Type type, View toolbox, final Spinner spinner, final String selectedItem, final String defaultItem) {
+    public static void initViews(final Type type, final Spinner spinner, final String selectedItem, final String defaultItem) {
         final ComponentVersionController controller = new ComponentVersionController() {
             @Override
             public Context getContext() {
@@ -398,39 +404,6 @@ public abstract class GeneralComponents {
                 AppUtils.setSpinnerSelectionFromValue(spinner, selectedItem);
             }
         };
-
-        final Context context = spinner.getContext();
-        toolbox.findViewWithTag("install").setOnClickListener((v) -> {
-            InstallMode installMode = type.getInstallMode();
-            switch (installMode) {
-                case DOWNLOAD:
-                    installComponentFromDownload(type, controller, defaultItem);
-                    break;
-                case FILE:
-                    installComponentFromFile(type, controller, defaultItem);
-                    break;
-                case BOTH:
-                    PopupMenu popupMenu = new PopupMenu(context, v);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) popupMenu.setForceShowIcon(true);
-                    popupMenu.inflate(R.menu.open_file_popup_menu);
-                    popupMenu.setOnMenuItemClickListener((menuItem) -> {
-                        int itemId = menuItem.getItemId();
-                        if (itemId == R.id.menu_item_open_file) {
-                            installComponentFromFile(type, controller, defaultItem);
-                        }
-                        else if (itemId == R.id.menu_item_download_file) {
-                            installComponentFromDownload(type, controller, defaultItem);
-                        }
-                        return true;
-                    });
-                    popupMenu.show();
-                    break;
-            }
-        });
-
-        toolbox.findViewWithTag("remove").setOnClickListener((v) -> {
-            removeComponent(type, controller, selectedItem, defaultItem);
-        });
 
         loadVersions(type, controller, selectedItem, defaultItem);
     }

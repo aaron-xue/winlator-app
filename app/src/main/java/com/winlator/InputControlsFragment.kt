@@ -48,11 +48,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import com.winlator.core.MmkvPreferences
 import com.winlator.contentdialog.ContentDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
-import com.winlator.core.HttpUtils
+import com.winlator.core.Network
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
@@ -60,10 +61,10 @@ import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.InputControlsView
+import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicInteger
 
 class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     companion object {
@@ -213,43 +214,37 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         val activity = requireActivity() as BaseActivity
         activity.preloaderDialog.show(R.string.downloading_file)
         currentProfile = null
-        val processedItemCount = AtomicInteger()
-
-        for (position in positions) {
-            HttpUtils.download(String.format(INPUT_CONTROLS_URL, items[position])) { content ->
+        viewLifecycleOwner.lifecycleScope.launch {
+            for (position in positions) {
+                val content = Network.downloadString(String.format(INPUT_CONTROLS_URL, items[position]))
                 try {
                     if (content != null) manager.importProfile(JSONObject(content))
                 }
                 catch (e: JSONException) {}
-                if (processedItemCount.incrementAndGet() == positions.size) {
-                    activity.runOnUiThread {
-                        activity.preloaderDialog.close()
-                        profiles = manager.getProfiles()
-                        controllers = loadControllers()
-                    }
-                }
             }
+            activity.preloaderDialog.close()
+            profiles = manager.getProfiles()
+            controllers = loadControllers()
         }
     }
 
     private fun downloadProfileList() {
         val activity = requireActivity() as BaseActivity
         activity.preloaderDialog.show(R.string.loading)
-        HttpUtils.download(String.format(INPUT_CONTROLS_URL, "index.txt")) { content ->
-            activity.runOnUiThread {
-                activity.preloaderDialog.close()
-                if (content != null) {
-                    val items = content.split("\n").toTypedArray()
-                    ContentDialog.showSelectionList(activity, R.string.import_profile, items, true) { positions ->
-                        if (positions.isNotEmpty()) {
-                            ContentDialog.confirm(activity, R.string.do_you_want_to_download_the_selected_profiles) {
-                                downloadSelectedProfiles(items, positions)
-                            }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val content = Network.downloadString(String.format(INPUT_CONTROLS_URL, "index.txt"))
+            activity.preloaderDialog.close()
+            if (content != null) {
+                val items = content.split("\n").toTypedArray()
+                ContentDialog.showSelectionList(activity, R.string.import_profile, items, true) { positions ->
+                    if (positions.isNotEmpty()) {
+                        ContentDialog.confirm(activity, R.string.do_you_want_to_download_the_selected_profiles) {
+                            downloadSelectedProfiles(items, positions)
                         }
                     }
                 }
-                else AppUtils.showToast(activity, R.string.a_network_error_occurred)
             }
+            else AppUtils.showToast(activity, R.string.a_network_error_occurred)
         }
     }
 

@@ -36,7 +36,6 @@ class VKD3DConfigDialog(anchor: View) : ComposeConfigDialog(
     override fun DialogContent() {
         ComponentVersionSelector(
             type = GeneralComponents.Type.VKD3D,
-            installMode = GeneralComponents.InstallMode.BOTH,
             label = context.getString(R.string.version),
             initialVersion = config.get("version"),
             defaultVersion = DefaultVersion.VKD3D,

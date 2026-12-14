@@ -45,7 +45,6 @@ class TurnipConfigDialog(anchor: View) : ComposeConfigDialog(
     override fun DialogContent() {
         ComponentVersionSelector(
             type = GeneralComponents.Type.TURNIP,
-            installMode = GeneralComponents.InstallMode.DOWNLOAD,
             label = context.getString(R.string.version),
             initialVersion = config.get("version"),
             defaultVersion = DefaultVersion.TURNIP,

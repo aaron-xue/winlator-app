@@ -7,86 +7,108 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import okhttp3.Call;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
 public abstract class HttpUtils {
-    private static void downloadAsync(String url, Callback<String> onDownloadComplete) {
-        try {
-            HttpURLConnection connection = (HttpURLConnection)(new URL(url)).openConnection();
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                onDownloadComplete.call(null);
-                return;
-            }
-
-            byte[] bytes;
-            try (InputStream inStream = connection.getInputStream()) {
-                bytes = StreamUtils.copyToByteArray(inStream);
-            }
-            onDownloadComplete.call(new String(bytes, StandardCharsets.UTF_8));
-        }
-        catch (Exception e) {
-            onDownloadComplete.call(null);
-        }
-    }
-
     public static void download(final String url, final Callback<String> onDownloadComplete) {
-        Executors.newSingleThreadExecutor().execute(() -> downloadAsync(url, onDownloadComplete));
-    }
-
-    private static void downloadAsync(String url, File destination, AtomicBoolean interruptRef, Callback<Integer> onPublishProgress, Callback<Boolean> onDownloadComplete) {
-        try {
-            interruptRef.set(false);
-            HttpURLConnection connection = (HttpURLConnection)(new URL(url)).openConnection();
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                onDownloadComplete.call(false);
-                return;
+        Request request = new Request.Builder().url(url).build();
+        Network.INSTANCE.getClient().newCall(request).enqueue(new okhttp3.Callback() {
+            @Override
+            public void onFailure(Call call, java.io.IOException e) {
+                onDownloadComplete.call(null);
             }
 
-            int contentLength = connection.getContentLength();
-            try (InputStream inStream = new BufferedInputStream(connection.getInputStream(), StreamUtils.BUFFER_SIZE);
-                 OutputStream outStream = new FileOutputStream(destination)) {
-
-                byte[] buffer = new byte[1024];
-                int totalSize = 0;
-                int bytesRead;
-                while ((bytesRead = inStream.read(buffer)) != -1 && !interruptRef.get()) {
-                    totalSize += bytesRead;
-                    if (onPublishProgress != null) {
-                        int progress = (int)(((float)totalSize / contentLength) * 100);
-                        onPublishProgress.call(progress);
+            @Override
+            public void onResponse(Call call, Response response) {
+                try (Response resp = response) {
+                    if (!resp.isSuccessful()) {
+                        onDownloadComplete.call(null);
+                        return;
                     }
-                    outStream.write(buffer, 0, bytesRead);
+                    ResponseBody body = resp.body();
+                    onDownloadComplete.call(body != null ? body.string() : null);
                 }
-
+                catch (Exception e) {
+                    onDownloadComplete.call(null);
+                }
             }
-
-            onDownloadComplete.call(!interruptRef.get());
-        }
-        catch (Exception e) {
-            onDownloadComplete.call(false);
-        }
+        });
     }
 
     public static void download(final Activity activity, final String url, final File destination, final Callback<Boolean> onDownloadComplete) {
         final DownloadProgressDialog dialog = new DownloadProgressDialog(activity);
-        final AtomicBoolean interruptRef = new AtomicBoolean();
+        final AtomicBoolean interruptRef = new AtomicBoolean(false);
         dialog.show(() -> interruptRef.set(true));
-        Executors.newSingleThreadExecutor().execute(() -> {
-            downloadAsync(url, destination, interruptRef, (progress) -> {
-                activity.runOnUiThread(() -> {
-                    dialog.setProgress(progress);
-                });
-            }, (success) -> {
-                if (!success && destination.isFile()) destination.delete();
+
+        Request request = new Request.Builder().url(url).build();
+        Network.INSTANCE.getClient().newCall(request).enqueue(new okhttp3.Callback() {
+            @Override
+            public void onFailure(Call call, java.io.IOException e) {
+                if (destination.isFile()) destination.delete();
                 activity.runOnUiThread(() -> {
                     dialog.close();
-                    onDownloadComplete.call(success);
+                    onDownloadComplete.call(false);
                 });
-            });
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) {
+                try (Response resp = response) {
+                    if (!resp.isSuccessful()) {
+                        if (destination.isFile()) destination.delete();
+                        activity.runOnUiThread(() -> {
+                            dialog.close();
+                            onDownloadComplete.call(false);
+                        });
+                        return;
+                    }
+
+                    ResponseBody body = resp.body();
+                    if (body == null) {
+                        if (destination.isFile()) destination.delete();
+                        activity.runOnUiThread(() -> {
+                            dialog.close();
+                            onDownloadComplete.call(false);
+                        });
+                        return;
+                    }
+
+                    long contentLength = body.contentLength();
+                    try (InputStream inStream = new BufferedInputStream(body.byteStream(), StreamUtils.BUFFER_SIZE);
+                         OutputStream outStream = new FileOutputStream(destination)) {
+                        byte[] buffer = new byte[1024];
+                        int totalSize = 0;
+                        int bytesRead;
+                        while ((bytesRead = inStream.read(buffer)) != -1 && !interruptRef.get()) {
+                            totalSize += bytesRead;
+                            if (contentLength > 0) {
+                                final int progress = (int)(((float)totalSize / contentLength) * 100);
+                                activity.runOnUiThread(() -> dialog.setProgress(progress));
+                            }
+                            outStream.write(buffer, 0, bytesRead);
+                        }
+                    }
+
+                    final boolean success = !interruptRef.get();
+                    if (!success && destination.isFile()) destination.delete();
+                    activity.runOnUiThread(() -> {
+                        dialog.close();
+                        onDownloadComplete.call(success);
+                    });
+                }
+                catch (Exception e) {
+                    if (destination.isFile()) destination.delete();
+                    activity.runOnUiThread(() -> {
+                        dialog.close();
+                        onDownloadComplete.call(false);
+                    });
+                }
+            }
         });
     }
 }

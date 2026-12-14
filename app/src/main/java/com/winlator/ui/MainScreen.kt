@@ -47,6 +47,7 @@ private data class NavItem(val id: Int, val icon: Int, val label: Int)
 private val settingsNavItems = listOf(
     NavItem(R.id.menu_item_containers, R.drawable.icon_container, R.string.containers),
     NavItem(R.id.menu_item_input_controls, R.drawable.icon_input_controls, R.string.input_controls),
+    NavItem(R.id.menu_item_components, R.drawable.icon_cpu, R.string.components),
     NavItem(R.id.menu_item_settings, R.drawable.icon_settings, R.string.settings),
     NavItem(R.id.menu_item_about, R.drawable.icon_about, R.string.about),
 )
@@ -64,6 +65,7 @@ fun MainScreen(
     onReady: () -> Unit,
     fragmentContainer: @Composable () -> Unit,
     onBack: (() -> Unit)? = null,
+    toolbarAction: (@Composable () -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         onReady()
@@ -81,6 +83,13 @@ fun MainScreen(
             if (showSettings) {
                 Box(Modifier.fillMaxWidth()) {
                     MainToolbar(showSettings = true, background = toolbarBackground, contentColor = toolbarContentColor, onToolbarReady = onToolbarReady)
+                    toolbarAction?.let { action ->
+                        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                            Box(Modifier.padding(end = 16.dp)) {
+                                action()
+                            }
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
                     fragmentContainer()

@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -189,7 +186,6 @@ internal fun SwitchRow(
 @Composable
 internal fun ComponentVersionSelector(
     type: GeneralComponents.Type,
-    installMode: GeneralComponents.InstallMode,
     label: String,
     initialVersion: String,
     defaultVersion: String,
@@ -219,52 +215,15 @@ internal fun ComponentVersionSelector(
     }
 
     FieldLabel(label)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        DropdownSelector(
-            options = versionOptions.toList(),
-            selectedIndex = versionOptions.indexOf(selectedVersion).coerceAtLeast(0),
-            onSelected = { index ->
-                if (index in versionOptions.indices) {
-                    selectedVersion = versionOptions[index]
-                    onSelectedVersion(versionOptions[index])
-                }
-            },
-            modifier = Modifier.weight(1f),
-        )
-
-        var installMenuExpanded by remember { mutableStateOf(false) }
-        Box {
-            IconButton(onClick = {
-                when (installMode) {
-                    GeneralComponents.InstallMode.DOWNLOAD -> GeneralComponents.installComponentFromDownload(type, controller, defaultVersion)
-                    GeneralComponents.InstallMode.FILE -> GeneralComponents.installComponentFromFile(type, controller, defaultVersion)
-                    GeneralComponents.InstallMode.BOTH -> installMenuExpanded = true
-                }
-            }) {
-                Icon(painterResource(R.drawable.icon_install), contentDescription = context.getString(R.string.install_component), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    DropdownSelector(
+        options = versionOptions.toList(),
+        selectedIndex = versionOptions.indexOf(selectedVersion).coerceAtLeast(0),
+        onSelected = { index ->
+            if (index in versionOptions.indices) {
+                selectedVersion = versionOptions[index]
+                onSelectedVersion(versionOptions[index])
             }
-            DropdownMenu(expanded = installMenuExpanded, onDismissRequest = { installMenuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(context.getString(R.string.open_file)) },
-                    onClick = {
-                        GeneralComponents.installComponentFromFile(type, controller, defaultVersion)
-                        installMenuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(context.getString(R.string.download_file)) },
-                    onClick = {
-                        GeneralComponents.installComponentFromDownload(type, controller, defaultVersion)
-                        installMenuExpanded = false
-                    },
-                )
-            }
-        }
-
-        IconButton(onClick = {
-            GeneralComponents.removeComponent(type, controller, initialVersion, defaultVersion)
-        }) {
-            Icon(painterResource(R.drawable.icon_remove), contentDescription = context.getString(R.string.remove), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

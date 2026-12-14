@@ -34,7 +34,7 @@ public class WineD3DConfigDialog extends ContentDialog {
         KeyValueSet config = new KeyValueSet(anchor.getTag());
 
         String version = config.get("version");
-        GeneralComponents.initViews(GeneralComponents.Type.WINED3D, findViewById(R.id.WineD3DToolbox), sVersion, version, DefaultVersion.WINED3D);
+        GeneralComponents.initViews(GeneralComponents.Type.WINED3D, sVersion, version, DefaultVersion.WINED3D);
 
         AppUtils.setSpinnerSelectionFromIdentifier(sDDrawWrapper, config.get("ddrawWrapper", DXWrappers.WINED3D));
         AppUtils.setSpinnerSelectionFromIdentifier(sRenderer, config.get("renderer", "gl"));

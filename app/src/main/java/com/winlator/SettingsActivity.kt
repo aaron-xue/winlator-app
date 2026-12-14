@@ -5,11 +5,17 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.widget.FrameLayout
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentManager
 import com.winlator.core.MmkvPreferences
@@ -58,6 +64,22 @@ class SettingsActivity : BaseActivity() {
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
+                    toolbarAction = {
+                        if (selectedMenuItemId == R.id.menu_item_components) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(end = 8.dp),
+                            ) {
+                                RefreshButton(onClick = {
+                                    (currentFragment as? ComponentsFragment)?.refresh()
+                                })
+                                Spacer(Modifier.width(8.dp))
+                                InstallFromFileButton(onClick = {
+                                    (currentFragment as? ComponentsFragment)?.installFromFile()
+                                })
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -89,6 +111,7 @@ class SettingsActivity : BaseActivity() {
         when (itemId) {
             R.id.menu_item_containers -> showFragment(ContainersFragment())
             R.id.menu_item_input_controls -> showFragment(InputControlsFragment(selectedProfileId))
+            R.id.menu_item_components -> showFragment(ComponentsFragment())
             R.id.menu_item_settings -> showFragment(SettingsFragment())
             R.id.menu_item_about -> AboutDialog(this).show()
         }

@@ -76,7 +76,6 @@ class DXVKConfigDialog(private val graphicsDriver: String, anchor: View) : Compo
     override fun DialogContent() {
         ComponentVersionSelector(
             type = GeneralComponents.Type.DXVK,
-            installMode = GeneralComponents.InstallMode.BOTH,
             label = context.getString(R.string.version),
             initialVersion = config.get("version"),
             defaultVersion = DefaultVersion.DXVK(graphicsDriver),

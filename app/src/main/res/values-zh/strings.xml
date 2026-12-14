@@ -102,6 +102,7 @@
     <string name="bindings">绑定</string>
     <string name="show_touchscreen_controls">显示触摸屏控制</string>
     <string name="settings">设置</string>
+    <string name="components">组件</string>
     <string name="drives">驱动器</string>
     <string name="drive">驱动器</string>
     <string name="force_fullscreen">强制全屏</string>
@@ -112,6 +113,7 @@
     <string name="install_wine">安装 Wine</string>
     <string name="version">版本</string>
     <string name="unable_to_install_wine">无法安装 Wine</string>
+    <string name="unable_to_install_component">无法安装组件</string>
     <string name="unable_to_remove_this_wine_version">无法删除此 Wine 版本</string>
     <string name="wine_version">Wine 版本</string>
     <string name="removing_wine">正在删除 Wine…</string>
@@ -143,7 +145,11 @@
     <string name="horizontal">横向</string>
     <string name="vertical">纵向</string>
     <string name="open_file">打开文件</string>
+    <string name="install_from_file">从文件安装</string>
     <string name="download_file">下载文件</string>
+    <string name="installed">已安装</string>
+    <string name="download">下载</string>
+    <string name="refresh">刷新</string>
     <string name="do_you_want_to_download_the_selected_profiles">是否下载所选配置文件？</string>
     <string name="downloading_file">正在下载文件…</string>
     <string name="a_network_error_occurred">发生网络错误</string>

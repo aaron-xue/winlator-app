@@ -78,14 +78,12 @@ import com.winlator.core.DefaultVersion
 import com.winlator.core.FileUtils
 import com.winlator.core.GPUHelper
 import com.winlator.core.GeneralComponents
-import com.winlator.core.HttpUtils
 import com.winlator.core.LocaleHelper
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.StringUtils
 import com.winlator.core.WineInfo
 import com.winlator.core.WineInstaller
 import com.winlator.services.NotificationUtils
-import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
@@ -97,7 +95,6 @@ import com.winlator.xenvironment.RootFSInstaller
 import org.json.JSONArray
 import org.json.JSONException
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -106,7 +103,6 @@ class SettingsFragment : Fragment() {
         const val DEFAULT_WINE_DEBUG_CHANNELS = "warn,err,fixme"
         const val APP_THEME_LIGHT: Byte = 0
         const val APP_THEME_DARK: Byte = 1
-        private const val INSTALLABLE_COMPONENTS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/installable_components/%s"
 
         @JvmStatic
         @Suppress("UNUSED_PARAMETER")
@@ -327,9 +323,6 @@ class SettingsFragment : Fragment() {
                         box64VersionItems = box64VersionItems,
                         box64VersionIndex = box64VersionIndex,
                         onBox64VersionSelect = { box64VersionIndex = it },
-                        onBox64Install = ::installBox64,
-                        onBox64InstallFromFile = ::installBox64FromFile,
-                        onBox64Remove = ::removeBox64,
                         box64PresetItems = box64PresetItems,
                         box64PresetIndex = box64PresetIndex,
                         onBox64PresetSelect = { box64PresetIndex = it },
@@ -390,10 +383,6 @@ class SettingsFragment : Fragment() {
         return if (defaultIdx >= 0) defaultIdx else 0
     }
 
-    private fun parseComponentDisplayText(type: GeneralComponents.Type, filename: String): String {
-        return filename.replace(type.name.lowercase(Locale.ENGLISH) + "-", "").replace(".tzst", "").replace(".sf2", "")
-    }
-
     private fun installSoundFont() {
         selectSoundFontFileCallback = { uri ->
             if (uri != null) {
@@ -438,90 +427,6 @@ class SettingsFragment : Fragment() {
     private fun testSoundFont() {
         val identifier = soundFontItems.getOrNull(soundFontIndex) ?: return
         SoundFontTestDialog(requireContext(), identifier).show()
-    }
-
-    private fun installBox64() {
-        val activity = requireActivity()
-        preloaderDialog.show(R.string.loading)
-        HttpUtils.download(String.format(Locale.ENGLISH, INSTALLABLE_COMPONENTS_URL, "box64/index.txt")) { content ->
-            activity.runOnUiThread {
-                preloaderDialog.close()
-                if (content != null) {
-                    if (content.isEmpty()) {
-                        AppUtils.showToast(activity, R.string.there_are_no_items_to_download)
-                        return@runOnUiThread
-                    }
-                    val filenames = content.split("\n").toTypedArray()
-                    val items = filenames.map { "Box64 " + parseComponentDisplayText(GeneralComponents.Type.BOX64, it) }.toTypedArray()
-                    ContentDialog.showSelectionList(activity, R.string.install_component, items, false) { positions ->
-                        if (positions.isNotEmpty()) downloadBox64Component(filenames[positions[0]])
-                    }
-                }
-                else AppUtils.showToast(activity, R.string.a_network_error_occurred)
-            }
-        }
-    }
-
-    private fun downloadBox64Component(filename: String) {
-        val activity = requireActivity()
-        val context = requireContext()
-        val destination = File(GeneralComponents.getComponentDir(GeneralComponents.Type.BOX64, context), filename)
-        if (destination.isFile) destination.delete()
-        HttpUtils.download(activity, String.format(Locale.ENGLISH, INSTALLABLE_COMPONENTS_URL, "box64/$filename"), destination) { success ->
-            if (success) {
-                loadBox64Version()
-                val displayName = parseComponentDisplayText(GeneralComponents.Type.BOX64, filename)
-                val idx = box64VersionItems.indexOfFirst { it.equals(displayName, ignoreCase = true) }
-                if (idx >= 0) box64VersionIndex = idx
-            }
-            else AppUtils.showToast(activity, R.string.a_network_error_occurred)
-        }
-    }
-
-    private fun removeBox64() {
-        val context = requireContext()
-        val identifier = box64VersionItems.getOrNull(box64VersionIndex) ?: return
-        if (GeneralComponents.isBuiltinComponent(GeneralComponents.Type.BOX64, identifier)) {
-            AppUtils.showToast(context, R.string.you_cannot_remove_this_component_version)
-            return
-        }
-        val source = File(GeneralComponents.getComponentDir(GeneralComponents.Type.BOX64, context), "box64-$identifier.tzst")
-        if (source.exists()) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version) {
-                FileUtils.delete(source)
-                loadBox64Version()
-            }
-        }
-    }
-
-    private fun installBox64FromFile() {
-        val activity = requireActivity()
-        DirectoryPickerDialog.showFile(
-            activity = activity,
-            title = getString(R.string.install_component),
-            allowedExtensions = setOf("zip", "tzst", "xz", "zst"),
-            onSelected = { path ->
-                GeneralComponents.installComponentFromFilePath(
-                    GeneralComponents.Type.BOX64,
-                    box64ComponentVersionController(),
-                    DefaultVersion.BOX64,
-                    path,
-                )
-            },
-        )
-    }
-
-    private fun box64ComponentVersionController(): GeneralComponents.ComponentVersionController {
-        return object : GeneralComponents.ComponentVersionController {
-            override fun getContext(): Context = requireContext()
-
-            override fun getSelectedItem(): String = box64VersionItems.getOrNull(box64VersionIndex) ?: ""
-
-            override fun onVersionsChanged(items: ArrayList<String>, selectedItem: String) {
-                box64VersionItems = items
-                box64VersionIndex = items.indexOfFirst { it.equals(selectedItem, ignoreCase = true) }.coerceAtLeast(0)
-            }
-        }
     }
 
     private fun loadBox64Presets() {
@@ -907,9 +812,6 @@ private fun SettingsScreen(
     box64VersionItems: List<String>,
     box64VersionIndex: Int,
     onBox64VersionSelect: (Int) -> Unit,
-    onBox64Install: () -> Unit,
-    onBox64InstallFromFile: () -> Unit,
-    onBox64Remove: () -> Unit,
     box64PresetItems: List<String>,
     box64PresetIndex: Int,
     onBox64PresetSelect: (Int) -> Unit,
@@ -1090,30 +992,7 @@ private fun SettingsScreen(
                 WinlatorGroupTitle(stringResource(R.string.advanced))
 
                 Label(R.string.box64_version)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    DropDown(box64VersionItems, box64VersionIndex, onBox64VersionSelect, Modifier.weight(1f))
-                    var box64InstallMenuExpanded by remember { mutableStateOf(false) }
-                    Box {
-                        ActionIconButton(R.drawable.icon_install, onClick = { box64InstallMenuExpanded = true })
-                        DropdownMenu(expanded = box64InstallMenuExpanded, onDismissRequest = { box64InstallMenuExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.open_file)) },
-                                onClick = {
-                                    box64InstallMenuExpanded = false
-                                    onBox64InstallFromFile()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.download_file)) },
-                                onClick = {
-                                    box64InstallMenuExpanded = false
-                                    onBox64Install()
-                                },
-                            )
-                        }
-                    }
-                    ActionIconButton(R.drawable.icon_remove, onClick = onBox64Remove)
-                }
+                DropDown(box64VersionItems, box64VersionIndex, onBox64VersionSelect)
 
                 Label(R.string.box64_preset)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -53,7 +53,7 @@ public class VortekConfigDialog extends ContentDialog {
         }
 
         String adrenotoolsDriver = config.get("adrenotoolsDriver");
-        GeneralComponents.initViews(GeneralComponents.Type.ADRENOTOOLS_DRIVER, findViewById(R.id.AdrenotoolsDriverToolbox), sAdrenotoolsDriver, adrenotoolsDriver, "System");
+        GeneralComponents.initViews(GeneralComponents.Type.ADRENOTOOLS_DRIVER, sAdrenotoolsDriver, adrenotoolsDriver, "System");
 
         AppUtils.setSpinnerSelectionFromValue(sVkMaxVersion, config.get("vkMaxVersion", DEFAULT_VK_MAX_VERSION));
         AppUtils.setSpinnerSelectionFromMemorySize(sMaxDeviceMemory, config.get("maxDeviceMemory", "0"));
