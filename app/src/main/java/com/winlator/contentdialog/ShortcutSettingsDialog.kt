@@ -257,6 +257,15 @@ class ShortcutSettingsDialog(
             )
         }
 
+        // Move cursor to touchpoint
+        var moveCursorToTouchpoint by remember {
+            val extra = shortcut.getExtra("moveCursorToTouchpoint")
+            mutableStateOf(
+                if (extra.isEmpty()) MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
+                else extra == "1"
+            )
+        }
+
         // Force fullscreen
         var forceFullscreen by remember { mutableStateOf(shortcut.getExtra("forceFullscreen", "0") == "1") }
 
@@ -382,6 +391,9 @@ class ShortcutSettingsDialog(
 
             val dinputMapperType = dinputMapperTypePosition
             shortcut.putExtra("dinputMapperType", if (dinputMapperType != GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT.toInt()) dinputMapperType.toString() else null)
+
+            val moveCursorToTouchpointDefault = MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
+            shortcut.putExtra("moveCursorToTouchpoint", if (moveCursorToTouchpoint != moveCursorToTouchpointDefault) (if (moveCursorToTouchpoint) "1" else "0") else null)
 
             shortcut.saveData()
             if (shortcut.name != enteredName && enteredName.isNotEmpty()) renameShortcut(enteredName)
@@ -613,6 +625,15 @@ class ShortcutSettingsDialog(
                                         selectedIndex = dinputMapperTypePosition,
                                         onSelected = { dinputMapperTypePosition = it },
                                     )
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { moveCursorToTouchpoint = !moveCursorToTouchpoint },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = moveCursorToTouchpoint, onCheckedChange = { moveCursorToTouchpoint = it })
+                                        Text(context.getString(R.string.move_cursor_to_touchpoint), style = MaterialTheme.typography.bodyMedium)
+                                    }
 
                                     SectionTitle(context.getString(R.string.system))
                                     FieldLabel(context.getString(R.string.exec_arguments))

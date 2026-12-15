@@ -228,6 +228,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 }
 
                 @Override
+                public boolean isMoveCursorToTouchpoint() {
+                    return touchpadView.isMoveCursorToTouchpoint();
+                }
+
+                @Override
                 public boolean isShowTouchscreenControls() {
                     return inputControlsView.isShowTouchscreenControls();
                 }
@@ -241,6 +246,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 @Override
                 public void onRelativeMouseMovementChanged(boolean enabled) {
                     xServer.setRelativeMouseMovement(enabled);
+                }
+
+                @Override
+                public void onMoveCursorToTouchpointChanged(boolean enabled) {
+                    touchpadView.setMoveCursorToTouchpoint(enabled);
                 }
 
                 @Override
@@ -989,7 +999,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMouseAcceleration(preferences.getBoolean("mouse_acceleration", false));
         touchpadView.setMouseAccelerationAmount(preferences.getFloat("mouse_acceleration_amount", 1.5f));
-        touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", false));
+        String moveCursorToTouchpoint = shortcut != null ? shortcut.getExtra("moveCursorToTouchpoint") : "";
+        touchpadView.setMoveCursorToTouchpoint(!moveCursorToTouchpoint.isEmpty()
+            ? moveCursorToTouchpoint.equals("1")
+            : preferences.getBoolean("move_cursor_to_touchpoint", false));
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
         });
