@@ -437,7 +437,7 @@ class ContainerSettingsComposeDialog(
             var mouseWarpPosition = 0
             WineRegistryEditor(userRegFile).use { registryEditor ->
                 val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
-                fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.coerceAtLeast(0)
+                fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
                 dpi = registryEditor.getDwordValue("Control Panel\\Desktop", "LogPixels", 96) ?: 96
                 mouseWarpPosition = mouseWarpOptions.indexOfFirst { it == registryEditor.getStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", "disable") }.coerceAtLeast(0)
             }
