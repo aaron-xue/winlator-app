@@ -151,6 +151,43 @@ class ContainerLaunchDialog(private val activity: Activity) {
         }
     }
 
+    // Enters the indeterminate install-status presentation used by the dependency installer.
+    fun showInstallStatusOnUiThread(text: String) {
+        uiHandler.post {
+            state.setText(text)
+            state.isIndeterminate.value = true
+            state.progress.value = -1
+            state.installAction.value = ""
+            state.showElapsed.value = false
+            if (!isShowing()) {
+                runCatching { dialog?.show() }
+            }
+        }
+    }
+
+    // The installer reported no percentage: fall back to an elapsed-time readout under the status.
+    fun updateInstallStatusOnUiThread(text: String, elapsedSeconds: Long) {
+        uiHandler.post {
+            state.setText(text)
+            state.isIndeterminate.value = true
+            state.progress.value = -1
+            state.installAction.value = ""
+            state.showElapsed.value = true
+            state.elapsedSeconds.value = elapsedSeconds
+        }
+    }
+
+    // The installer reported a real percentage (parsed from the msiexec verbose log).
+    fun updateInstallProgressOnUiThread(text: String, action: String?, percent: Int) {
+        uiHandler.post {
+            state.setText(text)
+            state.isIndeterminate.value = false
+            state.progress.value = percent.coerceIn(0, 100)
+            state.installAction.value = action.orEmpty()
+            state.showElapsed.value = false
+        }
+    }
+
     fun close() {
         runCatching { dialog?.dismiss() }
     }
@@ -166,6 +203,15 @@ private class ContainerLaunchDialogState {
     val text = mutableStateOf("")
     val title = mutableStateOf("")
     val subtitle = mutableStateOf("")
+
+    // Installer progress (dependency-install mode). When indeterminate, the progress bar keeps its
+    // scanning animation and no percentage is shown; otherwise a real percentage and action label
+    // replace the elapsed-time readout.
+    val isIndeterminate = mutableStateOf(true)
+    val progress = mutableStateOf(-1)
+    val installAction = mutableStateOf("")
+    val showElapsed = mutableStateOf(false)
+    val elapsedSeconds = mutableStateOf(0L)
 
     fun setText(value: String) {
         text.value = value
@@ -199,6 +245,11 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState, acti
     val text by state.text
     val title by state.title
     val subtitle by state.subtitle
+    val isIndeterminate by state.isIndeterminate
+    val progress by state.progress
+    val installAction by state.installAction
+    val showElapsed by state.showElapsed
+    val elapsedSeconds by state.elapsedSeconds
 
     val icons by produceState(emptyList<ImageBitmap>(), container, shortcut) {
         value = withContext(Dispatchers.IO) { loadLaunchIcons(activity, container, shortcut) }
@@ -349,7 +400,10 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState, acti
 
             Spacer(modifier = Modifier.height(34.dp))
 
-            SegmentedProgressBar(alpha = contentAlpha)
+            SegmentedProgressBar(
+                alpha = contentAlpha,
+                progress = if (isIndeterminate) null else progress,
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -379,12 +433,42 @@ private fun ContainerLaunchDialogContent(state: ContainerLaunchDialogState, acti
                     modifier = Modifier.widthIn(max = 360.dp),
                 )
             }
+
+            // Real installer progress (parsed from the msiexec log) replaces the elapsed-time
+            // counter; fall back to the timer when the installer reports no percentage.
+            val progressLabel =
+                when {
+                    showElapsed -> formatElapsed(elapsedSeconds)
+                    !isIndeterminate -> {
+                        val pct = "${progress.coerceIn(0, 100)}%"
+                        if (installAction.isNotBlank()) "$installAction · $pct" else pct
+                    }
+                    else -> null
+                }
+            if (progressLabel != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = progressLabel,
+                    fontSize = 14.sp,
+                    fontFamily = InterFont,
+                    color = TextDim.copy(alpha = contentAlpha),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 360.dp),
+                )
+            }
         }
     }
 }
 
+private fun formatElapsed(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    val minutes = s / 60
+    val secs = s % 60
+    return if (minutes > 0) "$minutes:${secs.toString().padStart(2, '0')}" else "${secs}s"
+}
+
 @Composable
-private fun SegmentedProgressBar(alpha: Float) {
+private fun SegmentedProgressBar(alpha: Float, progress: Int? = null) {
     val sweep =
         rememberInfiniteTransition(label = "segmentSweep").animateFloat(
             initialValue = -0.35f,
@@ -406,6 +490,10 @@ private fun SegmentedProgressBar(alpha: Float) {
         val gapPx = gap.toPx()
         val segW = (size.width - gapPx * (segmentCount - 1)) / segmentCount
         val corner = CornerRadius(size.height / 2f)
+
+        // Indeterminate: a bright window sweeps across the segments. Determinate: the bar fills
+        // left-to-right up to the reported percentage.
+        val fillRight = if (progress == null) -1f else size.width * (progress.coerceIn(0, 100) / 100f)
         val barW = size.width * 0.34f
         val barLeft = size.width * sweep.value - barW / 2f
         val barRight = barLeft + barW
@@ -420,14 +508,24 @@ private fun SegmentedProgressBar(alpha: Float) {
                 cornerRadius = corner,
             )
 
-            val interLeft = maxOf(segLeft, barLeft)
-            val interRight = minOf(segRight, barRight)
-            if (interRight > interLeft) {
+            val interLeft: Float
+            val interRight: Float
+            val highlightAlpha: Float
+            if (progress == null) {
+                interLeft = maxOf(segLeft, barLeft)
+                interRight = minOf(segRight, barRight)
                 val center = (barLeft + barRight) / 2f
                 val mid = (interLeft + interRight) / 2f
-                val falloff = 1f - (abs(mid - center) / (barW / 2f))
+                highlightAlpha = (1f - (abs(mid - center) / (barW / 2f))).coerceIn(0f, 1f)
+            } else {
+                interLeft = segLeft
+                interRight = minOf(segRight, fillRight)
+                highlightAlpha = 1f
+            }
+
+            if (interRight > interLeft) {
                 drawRoundRect(
-                    color = AccentColor.copy(alpha = falloff.coerceIn(0f, 1f) * alpha),
+                    color = AccentColor.copy(alpha = highlightAlpha * alpha),
                     topLeft = Offset(interLeft, 0f),
                     size = Size(interRight - interLeft, size.height),
                     cornerRadius = corner,

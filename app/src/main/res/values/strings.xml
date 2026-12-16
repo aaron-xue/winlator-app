@@ -119,6 +119,8 @@
     <string name="components">Components</string>
     <string name="exec_arguments" translatable="false">Exec Arguments</string>
     <string name="win_components" translatable="false">Win Components</string>
+    <string name="runtime_environment" translatable="false">Runtime Environment</string>
+    <string name="install_online" translatable="false">Install Online</string>
     <string name="drives">Drives</string>
     <string name="drive">Drive</string>
     <string name="force_fullscreen">Force Fullscreen</string>
@@ -135,6 +137,7 @@
     <string name="removing_wine">Removing Wine...</string>
     <string name="preparing_installation">Preparing installation...</string>
     <string name="finishing_installation">Finishing installation...</string>
+    <string name="installing_component">Installing %1$s...</string>
     <string name="storage_info">Storage Info</string>
     <string name="drive_c">Drive C:</string>
     <string name="cache" translatable="false">Cache</string>

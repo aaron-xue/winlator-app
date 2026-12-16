@@ -601,7 +601,7 @@ class ShortcutSettingsDialog(
                                         enabled = frameGenerationEnabled,
                                     )
                                 }
-                                1 -> WinComponentsTab(winComponents, winComponentOptions)
+                                1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
                                 2 -> EnvVarsTab(envVarsView)
                                 3 -> {
                                     SectionTitle(context.getString(R.string.box64))

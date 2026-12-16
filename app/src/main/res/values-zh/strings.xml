@@ -119,6 +119,7 @@
     <string name="removing_wine">正在删除 Wine…</string>
     <string name="preparing_installation">正在准备安装…</string>
     <string name="finishing_installation">正在完成安装…</string>
+    <string name="installing_component">正在安装 %1$s…</string>
     <string name="storage_info">存储信息</string>
     <string name="drive_c">C 盘：</string>
     <string name="total">总计</string>

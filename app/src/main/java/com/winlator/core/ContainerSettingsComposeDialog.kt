@@ -56,12 +56,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +110,9 @@ import com.winlator.widget.ImagePickerView
 import com.winlator.widget.SeekBar
 import com.winlator.win32.MSLogFont
 import com.winlator.win32.WinVersions
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -900,7 +904,7 @@ class ContainerSettingsComposeDialog(
                                     mouseWarpOverridePosition = mouseWarpOverridePosition,
                                     onMouseWarpOverrideChange = { mouseWarpOverridePosition = it },
                                 )
-                                2 -> WinComponentsTab(winComponents, winComponentOptions)
+                                2 -> WinComponentsTab(winComponents, winComponentOptions, currentContainer, context)
                                 3 -> EnvVarsTab(envVarsView)
                                 4 -> DrivesTab(
                                     drives = drives,
@@ -1007,6 +1011,117 @@ private data class WineConfig(val fontPosition: Int, val dpi: Int, val mouseWarp
 
 internal class WinComponentState(val name: String, val label: String, initialValue: Int) {
     var value by mutableStateOf(initialValue)
+}
+
+private data class RuntimeEnvComponent(
+    val id: String,
+    val title: String,
+    val url: String,
+)
+
+private class RuntimeEnvComponentState(
+    val id: String,
+    val title: String,
+    val url: String,
+    initialInstalled: Boolean,
+) {
+    var installed by mutableStateOf(initialInstalled)
+    var installing by mutableStateOf(false)
+}
+
+private fun installRuntimeComponentOnline(
+    state: RuntimeEnvComponentState,
+    container: Container?,
+    activity: Activity,
+    scope: CoroutineScope,
+    context: Context,
+) {
+    val targetContainer = container ?: return
+    scope.launch {
+        state.installing = true
+        try {
+            withContext(Dispatchers.IO) {
+                val cacheDir = File(activity.cacheDir, "wn-runtime-install")
+                cacheDir.mkdirs()
+                val extractDir = File(cacheDir, state.id)
+                extractDir.deleteRecursively()
+                extractDir.mkdirs()
+
+                val archive = File(cacheDir, state.id + ".tzst")
+                if (!Network.downloadToFile(state.url, archive)) {
+                    throw RuntimeException(context.getString(R.string.unable_to_download_file))
+                }
+
+                ArchiveExtractor.extract(archive, extractDir, {}) { true }
+                executeRuntimeManifest(activity, targetContainer, state, extractDir)
+            }
+            state.installed = true
+        } catch (e: Exception) {
+            showRuntimeError(context, e.message)
+        } finally {
+            state.installing = false
+        }
+    }
+}
+
+private fun installRuntimeComponentLocal(
+    state: RuntimeEnvComponentState,
+    container: Container?,
+    activity: Activity,
+    scope: CoroutineScope,
+    context: Context,
+) {
+    val targetContainer = container ?: return
+    DirectoryPickerDialog.showFile(
+        activity = activity,
+        allowedExtensions = setOf("wcp", "xz", "txz", "tzst"),
+        onSelected = { path ->
+            scope.launch {
+                state.installing = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        val cacheDir = File(activity.cacheDir, "wn-runtime-install")
+                        cacheDir.mkdirs()
+                        val extractDir = File(cacheDir, state.id)
+                        extractDir.deleteRecursively()
+                        extractDir.mkdirs()
+
+                        ArchiveExtractor.extract(File(path), extractDir, {}) { true }
+                        executeRuntimeManifest(activity, targetContainer, state, extractDir)
+                    }
+                    state.installed = true
+                } catch (e: Exception) {
+                    showRuntimeError(context, e.message)
+                } finally {
+                    state.installing = false
+                }
+            }
+        },
+    )
+}
+
+private fun executeRuntimeManifest(
+    activity: Activity,
+    container: Container,
+    state: RuntimeEnvComponentState,
+    extractDir: File,
+) {
+    val ymlFile = extractDir.walkTopDown().firstOrNull {
+        it.isFile && it.extension.equals("yml", ignoreCase = true)
+    } ?: throw RuntimeException(activity.getString(R.string.unable_to_install_component))
+
+    RuntimeComponentInstaller(activity, container, state.id, ymlFile.readText(), extractDir).run()
+}
+
+private fun isRuntimeComponentInstalled(container: Container?, id: String): Boolean {
+    return container != null && File(container.rootDir, RuntimeComponentInstaller.INSTALLED_DIR + "/" + id).isFile
+}
+
+private fun showRuntimeError(context: Context, message: String?) {
+    val dialog = ContentDialog(context)
+    dialog.setMessage(message ?: context.getString(R.string.unable_to_install_component), R.drawable.content_dialog_type_alert)
+    dialog.findViewById<View>(R.id.BTCancel).setVisibility(View.GONE)
+    dialog.show()
 }
 
 private class DriveState(initialLetter: String, initialPath: String) {
@@ -1175,10 +1290,30 @@ private fun WineConfigurationTab(
 }
 
 @Composable
-internal fun WinComponentsTab(components: List<WinComponentState>, options: List<String>) {
+internal fun WinComponentsTab(
+    components: List<WinComponentState>,
+    options: List<String>,
+    container: Container?,
+    activity: Activity,
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val directX = components.filter { it.name.startsWith("direct") || it.name.startsWith("x") }
     val general = components.filter { !(it.name.startsWith("direct") || it.name.startsWith("x")) }
+
+    val runtimeComponents = remember {
+        listOf(
+            RuntimeEnvComponent("wine-mono", "wine-mono", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/wine-mono.tzst"),
+            RuntimeEnvComponent("wine-gecko", "wine-gecko", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/wine-gecko.tzst"),
+            RuntimeEnvComponent("PhysX", "PhysX", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/PhysX.tzst"),
+            RuntimeEnvComponent("xnafx40-redist", "xnafx40-redist", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/xnafx40-redist.tzst"),
+        )
+    }
+    val runtimeStates = remember(container) {
+        runtimeComponents.map {
+            RuntimeEnvComponentState(it.id, it.title, it.url, isRuntimeComponentInstalled(container, it.id))
+        }
+    }
 
     Column {
         SectionTitle(context.getString(R.string.directx))
@@ -1199,6 +1334,54 @@ internal fun WinComponentsTab(components: List<WinComponentState>, options: List
                 selectedIndex = component.value,
                 onSelected = { component.value = it },
             )
+        }
+
+        SectionTitle(context.getString(R.string.runtime_environment))
+        for (state in runtimeStates) {
+            RuntimeEnvComponentRow(state, container, activity, scope, context)
+        }
+    }
+}
+
+@Composable
+private fun RuntimeEnvComponentRow(
+    state: RuntimeEnvComponentState,
+    container: Container?,
+    activity: Activity,
+    scope: CoroutineScope,
+    context: Context,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            state.title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        when {
+            state.installing -> Text(
+                context.getString(R.string.installing_system_files),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state.installed -> Text(
+                context.getString(R.string.installed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            else -> {
+                TextButton(onClick = { installRuntimeComponentOnline(state, container, activity, scope, context) }) {
+                    Text(context.getString(R.string.install_online))
+                }
+                TextButton(onClick = { installRuntimeComponentLocal(state, container, activity, scope, context) }) {
+                    Text(context.getString(R.string.install_from_file))
+                }
+            }
         }
     }
 }

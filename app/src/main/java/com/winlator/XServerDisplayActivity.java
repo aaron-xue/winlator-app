@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -46,6 +48,7 @@ import com.winlator.contentdialog.WineD3DConfigDialog;
 import com.winlator.core.AppUtils;
 import com.winlator.core.ContainerLaunchDialog;
 import com.winlator.core.DefaultVersion;
+import com.winlator.core.DependencyInstallBridge;
 import com.winlator.core.EnvVars;
 import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
@@ -166,6 +169,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private static final int FRAME_GEN_DEFAULT_FLOW_SCALE = 70;
     private boolean frameGenAttached = false;
     private String frameGenDriverName;
+    private String bootExePath;
+    private String bootExeArgs;
+    private boolean isDependencyInstall = false;
+    private volatile int dependencyExitStatus = 0;
+    private Handler installStatusTimerHandler;
+    private Runnable installStatusTimerRunnable;
+    private long installStatusStartTime;
+    private ContainerLaunchDialog containerLaunchDialog;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -176,8 +187,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         setContentView(R.layout.xserver_display_activity);
         ForegroundService.startSession(this);
 
+        isDependencyInstall = getIntent().getBooleanExtra("is_dependency_installer", false);
+        bootExePath = getIntent().getStringExtra("boot_exe");
+        bootExeArgs = getIntent().getStringExtra("boot_exe_args");
+
         final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
-        final ContainerLaunchDialog containerLaunchDialog = new ContainerLaunchDialog(this);
+        containerLaunchDialog = new ContainerLaunchDialog(this);
         preferences = MmkvPreferences.getDefault();
         boolean useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false);
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
@@ -748,8 +763,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         FrameGenGlSurface.INSTANCE.detach();
         FrameGen.release();
         winHandler.stop();
+        stopInstallStatusTimer();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
+        if (isDependencyInstall) {
+            DependencyInstallBridge.INSTANCE.complete(dependencyExitStatus);
+        }
         super.onDestroy();
     }
 
@@ -831,6 +850,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
 
+        if (isDependencyInstall) {
+            finish();
+            return;
+        }
+
         Intent intent = getIntent();
         if (intent.hasExtra("exec_path")) {
             AppUtils.RestartApplicationOptions options = new AppUtils.RestartApplicationOptions();
@@ -840,6 +864,42 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         else AppUtils.restartApplication(this);
         ForegroundService.stopSession(this);
+    }
+
+    private void startInstallStatusTimer() {
+        installStatusStartTime = System.currentTimeMillis();
+        installStatusTimerHandler = new Handler(Looper.getMainLooper());
+        installStatusTimerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                String status = DependencyInstallBridge.getStatus();
+                if (status == null || status.isEmpty()) {
+                    stopInstallStatusTimer();
+                    return;
+                }
+                int percent = DependencyInstallBridge.getProgress();
+                if (percent >= 0) {
+                    containerLaunchDialog.updateInstallProgressOnUiThread(
+                            status,
+                            DependencyInstallBridge.getAction(),
+                            percent);
+                    installStatusTimerHandler.postDelayed(this, 400);
+                } else {
+                    long elapsedSeconds = (System.currentTimeMillis() - installStatusStartTime) / 1000;
+                    containerLaunchDialog.updateInstallStatusOnUiThread(status, elapsedSeconds);
+                    installStatusTimerHandler.postDelayed(this, 1000);
+                }
+            }
+        };
+        installStatusTimerHandler.post(installStatusTimerRunnable);
+    }
+
+    private void stopInstallStatusTimer() {
+        if (installStatusTimerHandler != null && installStatusTimerRunnable != null) {
+            installStatusTimerHandler.removeCallbacks(installStatusTimerRunnable);
+            installStatusTimerHandler = null;
+            installStatusTimerRunnable = null;
+        }
     }
 
     private void setupWineSystemFiles() {
@@ -910,8 +970,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (container != null) {
             if (preferences.getBoolean("fps_monitor_enabled", false)) envVars.put("X11_WND_GPU_INFO", "1");
 
-            String desktopName = shortcut != null || getIntent().hasExtra("exec_path") ? "nogui" : "shell";
-            String guestExecutable = "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+getWineStartCommand();
+            String desktopName = shortcut != null || getIntent().hasExtra("exec_path") || isDependencyInstall ? "nogui" : "shell";
+            String wineStartCmd = getWineStartCommand();
+            String guestExecutable = isDependencyInstall
+                    ? "wine "+wineStartCmd
+                    : "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+wineStartCmd;
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
             envVars.putAll(container.getEnvVars());
@@ -956,7 +1019,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            if (isDependencyInstall) {
+                dependencyExitStatus = status;
+            }
+            exit();
+        });
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {
@@ -968,6 +1036,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             overrideEnvVars = null;
         }
         environment.startEnvironmentComponents();
+
+        if (isDependencyInstall) {
+            runOnUiThread(this::startInstallStatusTimer);
+        }
 
         winHandler.start();
         envVars.clear();
@@ -1462,6 +1534,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private String getWineStartCommand() {
+        if (bootExePath != null && !bootExePath.isEmpty()) {
+            String cmd = bootExePath;
+            if (bootExeArgs != null && !bootExeArgs.isEmpty()) cmd += " "+bootExeArgs;
+            return cmd;
+        }
+
         String cmdArgs = "";
         String execPath = null;
         String execArgs = "";
