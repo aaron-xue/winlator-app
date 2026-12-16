@@ -61,6 +61,7 @@
             android:id="@+id/LLBottomBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:orientation="vertical"
             android:visibility="gone">
 
             <View style="@style/HorizontalLine" />
@@ -68,7 +69,8 @@
             <Button
                 style="@style/ButtonNeutral"
                 android:text="@string/cancel"
-                android:id="@+id/BTCancel" />
+                android:id="@+id/BTCancel"
+                android:layout_gravity="right" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

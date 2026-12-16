@@ -1013,16 +1013,26 @@ internal class WinComponentState(val name: String, val label: String, initialVal
     var value by mutableStateOf(initialValue)
 }
 
+private val GITHUB_RELEASE_MIRRORS = listOf(
+    "https://mirror.ghproxy.com/",
+    "https://ghfast.top/",
+)
+
+private fun githubReleaseUrls(asset: String): List<String> {
+    val direct = "https://github.com/aaron-xue/winlator/releases/download/wine_addons/$asset"
+    return GITHUB_RELEASE_MIRRORS.map { it + direct } + direct
+}
+
 private data class RuntimeEnvComponent(
     val id: String,
     val title: String,
-    val url: String,
+    val urls: List<String>,
 )
 
 private class RuntimeEnvComponentState(
     val id: String,
     val title: String,
-    val url: String,
+    val urls: List<String>,
     initialInstalled: Boolean,
 ) {
     var installed by mutableStateOf(initialInstalled)
@@ -1037,29 +1047,33 @@ private fun installRuntimeComponentOnline(
     context: Context,
 ) {
     val targetContainer = container ?: return
-    scope.launch {
-        state.installing = true
-        try {
-            withContext(Dispatchers.IO) {
-                val cacheDir = File(activity.cacheDir, "wn-runtime-install")
-                cacheDir.mkdirs()
-                val extractDir = File(cacheDir, state.id)
-                extractDir.deleteRecursively()
-                extractDir.mkdirs()
+    val cacheDir = File(activity.cacheDir, "wn-runtime-install")
+    cacheDir.mkdirs()
+    val archive = File(cacheDir, state.id + ".tzst")
 
-                val archive = File(cacheDir, state.id + ".tzst")
-                if (!Network.downloadToFile(state.url, archive)) {
-                    throw RuntimeException(context.getString(R.string.unable_to_download_file))
-                }
-
-                ArchiveExtractor.extract(archive, extractDir, {}) { true }
-                executeRuntimeManifest(activity, targetContainer, state, extractDir)
-            }
-            state.installed = true
-        } catch (e: Exception) {
-            showRuntimeError(context, e.message)
-        } finally {
+    state.installing = true
+    HttpUtils.download(activity, state.urls, archive) { success ->
+        if (!success) {
             state.installing = false
+            showRuntimeError(context, context.getString(R.string.unable_to_download_file))
+        } else {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val extractDir = File(cacheDir, state.id)
+                        extractDir.deleteRecursively()
+                        extractDir.mkdirs()
+
+                        ArchiveExtractor.extract(archive, extractDir, {}) { true }
+                        executeRuntimeManifest(activity, targetContainer, state, extractDir)
+                    }
+                    state.installed = true
+                } catch (e: Exception) {
+                    showRuntimeError(context, e.message)
+                } finally {
+                    state.installing = false
+                }
+            }
         }
     }
 }
@@ -1303,15 +1317,15 @@ internal fun WinComponentsTab(
 
     val runtimeComponents = remember {
         listOf(
-            RuntimeEnvComponent("wine-mono", "wine-mono", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/wine-mono.tzst"),
-            RuntimeEnvComponent("wine-gecko", "wine-gecko", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/wine-gecko.tzst"),
-            RuntimeEnvComponent("PhysX", "PhysX", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/PhysX.tzst"),
-            RuntimeEnvComponent("xnafx40-redist", "xnafx40-redist", "https://github.com/aaron-xue/winlator/releases/download/wine_addons/xnafx40-redist.tzst"),
+            RuntimeEnvComponent("wine-mono", "wine-mono", githubReleaseUrls("wine-mono.tzst")),
+            RuntimeEnvComponent("wine-gecko", "wine-gecko", githubReleaseUrls("wine-gecko.tzst")),
+            RuntimeEnvComponent("PhysX", "PhysX", githubReleaseUrls("PhysX.tzst")),
+            RuntimeEnvComponent("xnafx40-redist", "xnafx40-redist", githubReleaseUrls("xnafx40-redist.tzst")),
         )
     }
     val runtimeStates = remember(container) {
         runtimeComponents.map {
-            RuntimeEnvComponentState(it.id, it.title, it.url, isRuntimeComponentInstalled(container, it.id))
+            RuntimeEnvComponentState(it.id, it.title, it.urls, isRuntimeComponentInstalled(container, it.id))
         }
     }
 
