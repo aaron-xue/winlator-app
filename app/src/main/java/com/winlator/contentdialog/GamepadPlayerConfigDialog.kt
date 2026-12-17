@@ -1,14 +1,10 @@
 package com.winlator.contentdialog
 
 import android.view.View
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +20,7 @@ import com.winlator.inputcontrols.InputControlsManager
 import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
+import com.winlator.ui.WinlatorRadioRow
 import com.winlator.winhandler.GamepadPlayerConfig
 
 class GamepadPlayerConfigDialog(
@@ -74,26 +71,16 @@ class GamepadPlayerConfigDialog(
     override fun DialogContent() {
         WinlatorFieldLabel(context.getString(R.string.mode))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier.clickable { changeMode(GamepadPlayerConfig.MODE_EXTERNAL_CONTROLLER.toInt()) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = mode == GamepadPlayerConfig.MODE_EXTERNAL_CONTROLLER.toInt(),
-                    onClick = { changeMode(GamepadPlayerConfig.MODE_EXTERNAL_CONTROLLER.toInt()) },
-                )
-                Text(context.getString(R.string.external_controller), color = MaterialTheme.colorScheme.onSurface)
-            }
-            Row(
-                modifier = Modifier.clickable { changeMode(GamepadPlayerConfig.MODE_CONTROLS_PROFILE.toInt()) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = mode == GamepadPlayerConfig.MODE_CONTROLS_PROFILE.toInt(),
-                    onClick = { changeMode(GamepadPlayerConfig.MODE_CONTROLS_PROFILE.toInt()) },
-                )
-                Text(context.getString(R.string.controls_profile), color = MaterialTheme.colorScheme.onSurface)
-            }
+            WinlatorRadioRow(
+                text = context.getString(R.string.external_controller),
+                selected = mode == GamepadPlayerConfig.MODE_EXTERNAL_CONTROLLER.toInt(),
+                onClick = { changeMode(GamepadPlayerConfig.MODE_EXTERNAL_CONTROLLER.toInt()) },
+            )
+            WinlatorRadioRow(
+                text = context.getString(R.string.controls_profile),
+                selected = mode == GamepadPlayerConfig.MODE_CONTROLS_PROFILE.toInt(),
+                onClick = { changeMode(GamepadPlayerConfig.MODE_CONTROLS_PROFILE.toInt()) },
+            )
         }
 
         Spacer(Modifier.height(8.dp))

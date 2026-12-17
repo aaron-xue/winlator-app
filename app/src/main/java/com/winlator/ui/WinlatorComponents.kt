@@ -24,6 +24,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -414,11 +417,12 @@ fun WinlatorOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tone: Color = MaterialTheme.colorScheme.primary,
+    minWidth: Dp = WinlatorDimens.OutlinedButtonMinWidth,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
     Box(
         modifier = modifier
-            .widthIn(min = WinlatorDimens.OutlinedButtonMinWidth)
+            .widthIn(min = minWidth)
             .height(WinlatorDimens.CompactControlHeight)
             .clip(shape)
             .border(1.dp, tone.copy(alpha = 0.4f), shape)
@@ -435,6 +439,8 @@ fun WinlatorOutlinedButton(
             color = tone,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -546,6 +552,29 @@ fun WinlatorCheckBoxRow(
 }
 
 /**
+ * 标准单选行：单选按钮 + 文本，与 WinlatorCheckBoxRow 对应，用于「主题」「模式」等单选场景。
+ */
+@Composable
+fun WinlatorRadioRow(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
  * 标准开关：统一使用 Material3 Switch 样式（与「启用HUD」一致），选中态使用主题 primary 色。
  */
 @Composable
@@ -629,5 +658,35 @@ fun WinlatorSeekBar(
         modifier = modifier
             .fillMaxWidth()
             .wrapContentHeight(),
+    )
+}
+
+/**
+ * 标准连续滑杆：封装 Material3 Slider，统一主题色（primary 滑块/活动轨道）。
+ * 用于鼠标加速度、光标速度、覆盖透明度等需要连续取值、无数值标签的场景。
+ */
+@Composable
+fun WinlatorSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier,
+        colors = SliderDefaults.colors(
+            thumbColor = MaterialTheme.colorScheme.primary,
+            activeTrackColor = MaterialTheme.colorScheme.primary,
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            activeTickColor = MaterialTheme.colorScheme.primary,
+            inactiveTickColor = MaterialTheme.colorScheme.surfaceVariant,
+        ),
     )
 }

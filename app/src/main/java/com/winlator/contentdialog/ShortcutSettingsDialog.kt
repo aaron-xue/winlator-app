@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -95,6 +94,7 @@ import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSwitch
+import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.EnvVarsView
 import com.winlator.win32.MSLink
@@ -470,12 +470,10 @@ class ShortcutSettingsDialog(
                                             Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            OutlinedTextField(
+                                            WinlatorTextField(
                                                 value = name,
                                                 onValueChange = { name = it },
                                                 modifier = Modifier.weight(1f),
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                             )
                                             Box {
                                                 var nameMenuExpanded by remember { mutableStateOf(false) }
@@ -517,22 +515,20 @@ class ShortcutSettingsDialog(
                                                 modifier = Modifier.weight(1f),
                                             )
                                             if (screenSizePosition == 0) {
-                                                OutlinedTextField(
+                                                WinlatorTextField(
                                                     value = customWidth,
                                                     onValueChange = { customWidth = it },
                                                     modifier = Modifier.width(78.dp),
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                    placeholder = { Text(context.getString(R.string.width)) },
+                                                    placeholder = context.getString(R.string.width),
                                                 )
                                                 Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
-                                                OutlinedTextField(
+                                                WinlatorTextField(
                                                     value = customHeight,
                                                     onValueChange = { customHeight = it },
                                                     modifier = Modifier.width(78.dp),
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                    placeholder = { Text(context.getString(R.string.height)) },
+                                                    placeholder = context.getString(R.string.height),
                                                 )
                                             }
                                         }
@@ -668,11 +664,10 @@ class ShortcutSettingsDialog(
                                             Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            OutlinedTextField(
+                                            WinlatorTextField(
                                                 value = execArgs,
                                                 onValueChange = { execArgs = it },
                                                 modifier = Modifier.weight(1f),
-                                                singleLine = true,
                                             )
                                             Box {
                                                 var extraArgsMenuExpanded by remember { mutableStateOf(false) }

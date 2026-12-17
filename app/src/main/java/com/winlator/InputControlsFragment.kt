@@ -29,7 +29,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +60,7 @@ import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
+import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.InputControlsView
 import kotlinx.coroutines.launch
@@ -363,7 +363,7 @@ private fun InputControlsScreen(
             )
 
             var cursorSpeed by remember(currentProfile) { mutableStateOf((currentProfile?.getCursorSpeed() ?: 1f) * 100f) }
-            Slider(
+            WinlatorSlider(
                 value = cursorSpeed,
                 onValueChange = { cursorSpeed = it },
                 valueRange = 10f..250f,
@@ -378,7 +378,7 @@ private fun InputControlsScreen(
             )
 
             var overlayOpacity by remember { mutableStateOf(initialOverlayOpacity) }
-            Slider(
+            WinlatorSlider(
                 value = overlayOpacity,
                 onValueChange = { overlayOpacity = it },
                 valueRange = 10f..100f,

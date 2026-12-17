@@ -48,10 +48,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +69,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -98,11 +96,13 @@ import com.winlator.contentdialog.VortekConfigDialog
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
+import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
@@ -711,12 +711,10 @@ class ContainerSettingsComposeDialog(
                                     WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.general))
                                         FieldLabel(context.getString(R.string.name))
-                                        OutlinedTextField(
+                                        WinlatorTextField(
                                             value = name,
                                             onValueChange = { name = it },
                                             modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                         )
 
                                         FieldLabel(context.getString(R.string.screen_size))
@@ -732,22 +730,20 @@ class ContainerSettingsComposeDialog(
                                                 modifier = Modifier.weight(1f),
                                             )
                                             if (screenSizePosition == 0) {
-                                                OutlinedTextField(
+                                                WinlatorTextField(
                                                     value = customWidth,
                                                     onValueChange = { customWidth = it },
                                                     modifier = Modifier.width(78.dp),
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                    placeholder = { Text(context.getString(R.string.width)) },
+                                                    placeholder = context.getString(R.string.width),
                                                 )
                                                 Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
-                                                OutlinedTextField(
+                                                WinlatorTextField(
                                                     value = customHeight,
                                                     onValueChange = { customHeight = it },
                                                     modifier = Modifier.width(78.dp),
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                    placeholder = { Text(context.getString(R.string.height)) },
+                                                    placeholder = context.getString(R.string.height),
                                                 )
                                             }
                                         }
@@ -1236,21 +1232,17 @@ private fun WineConfigurationTab(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.clickable { onLightChange(true) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = light, onClick = { onLightChange(true) })
-                    Text(context.getString(R.string.light), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                }
+                WinlatorRadioRow(
+                    text = context.getString(R.string.light),
+                    selected = light,
+                    onClick = { onLightChange(true) },
+                )
                 Spacer(Modifier.width(16.dp))
-                Row(
-                    Modifier.clickable { onLightChange(false) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = !light, onClick = { onLightChange(false) })
-                    Text(context.getString(R.string.dark), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                }
+                WinlatorRadioRow(
+                    text = context.getString(R.string.dark),
+                    selected = !light,
+                    onClick = { onLightChange(false) },
+                )
             }
 
             FieldLabel(context.getString(R.string.background))
@@ -1330,74 +1322,131 @@ internal fun WinComponentsTab(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WinlatorCard {
             WinlatorGroupTitle(context.getString(R.string.directx))
-            for (component in directX) {
-                DropdownField(
-                    label = component.label,
-                    options = options,
-                    selectedIndex = component.value,
-                    onSelected = { component.value = it },
-                )
-            }
+            ComponentDropdownGrid(directX, options)
         }
 
         WinlatorCard {
             WinlatorGroupTitle(context.getString(R.string.general))
-            for (component in general) {
-                DropdownField(
-                    label = component.label,
-                    options = options,
-                    selectedIndex = component.value,
-                    onSelected = { component.value = it },
-                )
-            }
+            ComponentDropdownGrid(general, options)
         }
 
         WinlatorCard {
             WinlatorGroupTitle(context.getString(R.string.runtime_environment))
-            for (state in runtimeStates) {
-                RuntimeEnvComponentRow(state, container, activity, scope, context)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                runtimeStates.chunked(2).forEach { rowStates ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        rowStates.forEach { state ->
+                            RuntimeEnvComponentTile(
+                                state = state,
+                                container = container,
+                                activity = activity,
+                                scope = scope,
+                                context = context,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (rowStates.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RuntimeEnvComponentRow(
+private fun ComponentDropdownGrid(
+    components: List<WinComponentState>,
+    options: List<String>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        components.chunked(2).forEach { rowItems ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rowItems.forEach { component ->
+                    Column(Modifier.weight(1f)) {
+                        DropdownField(
+                            label = component.label,
+                            options = options,
+                            selectedIndex = component.value,
+                            onSelected = { component.value = it },
+                        )
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuntimeEnvComponentTile(
     state: RuntimeEnvComponentState,
     container: Container?,
     activity: Activity,
     scope: CoroutineScope,
     context: Context,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(12.dp),
     ) {
         Text(
             state.title,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-
-        when {
-            state.installing -> Text(
-                context.getString(R.string.installing_system_files),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            state.installed -> Text(
-                context.getString(R.string.installed),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            else -> {
-                TextButton(onClick = { installRuntimeComponentOnline(state, container, activity, scope, context) }) {
-                    Text(context.getString(R.string.install_online))
-                }
-                TextButton(onClick = { installRuntimeComponentLocal(state, container, activity, scope, context) }) {
-                    Text(context.getString(R.string.install_from_file))
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.CompactControlHeight),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            when {
+                state.installing -> Text(
+                    context.getString(R.string.installing_system_files),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                state.installed -> Text(
+                    context.getString(R.string.installed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                else -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WinlatorOutlinedButton(
+                        text = context.getString(R.string.install_online),
+                        onClick = { installRuntimeComponentOnline(state, container, activity, scope, context) },
+                        modifier = Modifier.weight(1f),
+                        minWidth = 0.dp,
+                    )
+                    WinlatorOutlinedButton(
+                        text = context.getString(R.string.install_from_file),
+                        onClick = { installRuntimeComponentLocal(state, container, activity, scope, context) },
+                        modifier = Modifier.weight(1f),
+                        minWidth = 0.dp,
+                    )
                 }
             }
         }

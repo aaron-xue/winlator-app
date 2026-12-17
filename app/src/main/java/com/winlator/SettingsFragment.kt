@@ -35,9 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,7 +80,10 @@ import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
+import com.winlator.ui.WinlatorSlider
+import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.WinlatorVerticalDivider
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.ColorPickerView
@@ -883,7 +883,7 @@ private fun SettingsScreen(
                 WinlatorCheckBoxRow(stringResource(R.string.mouse_acceleration), mouseAcceleration, onMouseAccelerationChange)
                 if (mouseAcceleration) {
                     WinlatorFieldLabel(R.string.acceleration_amount)
-                    Slider(
+                    WinlatorSlider(
                         value = mouseAccelerationAmount,
                         onValueChange = onMouseAccelerationAmountChange,
                         valueRange = 1.0f..2.0f,
@@ -956,26 +956,16 @@ private fun SettingsScreen(
 
                 WinlatorFieldLabel(R.string.theme)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        modifier = Modifier.clickable { onAppThemeChange(SettingsFragment.APP_THEME_LIGHT.toInt()) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = appTheme == SettingsFragment.APP_THEME_LIGHT.toInt(),
-                            onClick = { onAppThemeChange(SettingsFragment.APP_THEME_LIGHT.toInt()) },
-                        )
-                        Text(stringResource(R.string.light), color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Row(
-                        modifier = Modifier.clickable { onAppThemeChange(SettingsFragment.APP_THEME_DARK.toInt()) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = appTheme == SettingsFragment.APP_THEME_DARK.toInt(),
-                            onClick = { onAppThemeChange(SettingsFragment.APP_THEME_DARK.toInt()) },
-                        )
-                        Text(stringResource(R.string.dark), color = MaterialTheme.colorScheme.onSurface)
-                    }
+                    WinlatorRadioRow(
+                        text = stringResource(R.string.light),
+                        selected = appTheme == SettingsFragment.APP_THEME_LIGHT.toInt(),
+                        onClick = { onAppThemeChange(SettingsFragment.APP_THEME_LIGHT.toInt()) },
+                    )
+                    WinlatorRadioRow(
+                        text = stringResource(R.string.dark),
+                        selected = appTheme == SettingsFragment.APP_THEME_DARK.toInt(),
+                        onClick = { onAppThemeChange(SettingsFragment.APP_THEME_DARK.toInt()) },
+                    )
                 }
 
                 WinlatorCheckBoxRow(stringResource(R.string.open_android_browser_from_wine), openAndroidBrowserFromWine, onOpenAndroidBrowserFromWineChange)
@@ -1033,13 +1023,12 @@ private fun SettingsScreen(
 
                 WinlatorCheckBoxRow(stringResource(R.string.save_logs_to_file), saveLogsToFile, onSaveLogsToFileChange)
                 if (saveLogsToFile) {
-                    OutlinedTextField(
+                    WinlatorTextField(
                         value = logFile,
                         onValueChange = onLogFileChange,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp),
-                        singleLine = true,
                     )
                 }
             }

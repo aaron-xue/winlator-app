@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,16 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.VideogameAsset
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,6 +88,9 @@ import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.HomeScreenState
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.WinlatorOutlinedButton
+import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.win32.MSLink
 import java.io.File
@@ -692,22 +689,11 @@ class ShortcutsFragment : Fragment() {
 
                 Spacer(Modifier.height(8.dp))
 
-                OutlinedTextField(
+                WinlatorTextField(
                     value = gameName,
                     onValueChange = { gameName = it },
-                    label = { Text(stringResource(R.string.name)) },
-                    singleLine = true,
+                    placeholder = stringResource(R.string.name),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        cursorColor = MaterialTheme.colorScheme.primary,
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    ),
                 )
 
                 if (folderContainer == null && containers.size > 1) {
@@ -763,18 +749,14 @@ class ShortcutsFragment : Fragment() {
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    WinlatorOutlinedButton(
+                        text = stringResource(R.string.cancel),
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(40.dp),
-                    ) {
-                        Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                    }
+                        tone = MaterialTheme.colorScheme.onSurface,
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Button(
+                    WinlatorFilledButton(
+                        text = stringResource(R.string.add),
                         onClick = {
                             val container = selectedContainer
                             val exePath = selectedExePath
@@ -785,12 +767,7 @@ class ShortcutsFragment : Fragment() {
                             }
                         },
                         enabled = canAdd,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(40.dp),
-                    ) {
-                        Text(stringResource(R.string.add), fontSize = 14.sp)
-                    }
+                    )
                 }
             }
         }
