@@ -1,19 +1,94 @@
 package com.winlator.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.ripple.rememberRipple
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.winlator.R
+import com.winlator.ui.theme.LocalDarkTheme
+import com.winlator.widget.SeekBar
+
+/**
+ * WinNative 风格统一设计尺寸。所有通用组件都应基于这些值，保证界面精致且一致。
+ */
+object WinlatorDimens {
+    /** 下拉框 / 输入框等常规控件高度 */
+    val ControlHeight = 40.dp
+
+    /** 紧凑按钮高度（操作按钮） */
+    val CompactControlHeight = 36.dp
+
+    /** 图标按钮边长 */
+    val IconButtonSize = 34.dp
+
+    /** 图标按钮内图标尺寸 */
+    val IconSize = 18.dp
+
+    /** 小控件圆角 */
+    val CornerSmall = 8.dp
+
+    /** 卡片圆角 */
+    val CornerMedium = 12.dp
+
+    /** 镂空（描边）按钮圆角 */
+    val CornerButton = 10.dp
+
+    /** 镂空（描边）按钮最小宽度 */
+    val OutlinedButtonMinWidth = 74.dp
+
+    /** 控件横向内边距 */
+    val ControlPaddingHorizontal = 12.dp
+
+    /** 内联控件（图标按钮等）之间的间距 */
+    val InlineSpacing = 6.dp
+
+    /** 卡片 / 分组之间的间距 */
+    val SectionSpacing = 12.dp
+
+    /** 分隔线粗细 */
+    val DividerThickness = 1.dp
+}
 
 /**
  * WinNative 风格的分组卡片：圆角 + 表面色 + 细边框。
@@ -23,7 +98,7 @@ fun WinlatorCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(WinlatorDimens.CornerMedium)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -37,7 +112,7 @@ fun WinlatorCard(
 }
 
 /**
- * WinNative 风格的组标题：小号大写 + 次要色 + 字距加宽。
+ * WinNative 风格的组标题：小号大写 + 次要色 + 字距加宽，用于卡片内部。
  */
 @Composable
 fun WinlatorGroupTitle(
@@ -49,7 +124,510 @@ fun WinlatorGroupTitle(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.8.sp,
         modifier = modifier.padding(bottom = 8.dp),
+    )
+}
+
+/**
+ * WinNative 风格的分区标题：用于页面顶部分区，带左侧缩进。
+ */
+@Composable
+fun WinlatorSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text.uppercase(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = modifier.padding(start = 4.dp),
+    )
+}
+
+/**
+ * 字段标签：次要色小号文本，位于控件上方。
+ */
+@Composable
+fun WinlatorFieldLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(top = 8.dp, bottom = 2.dp),
+    )
+}
+
+/**
+ * 字段标签：接受字符串资源 ID。
+ */
+@Composable
+fun WinlatorFieldLabel(
+    @StringRes textRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    WinlatorFieldLabel(stringResource(textRes), modifier)
+}
+
+/**
+ * 标准下拉选择框：40dp 高、8dp 圆角，与 WinNative 的 Spinner 尺寸一致。
+ */
+@Composable
+fun WinlatorDropdown(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .clickable(enabled = enabled) { expanded = true }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = items.getOrElse(selectedIndex) { "" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "\u25BE",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            items.forEachIndexed { index, item ->
+                DropdownMenuItem(
+                    text = { Text(item) },
+                    onClick = {
+                        expanded = false
+                        onSelect(index)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 标准单行输入框：40dp 高、8dp 圆角、表面色 + 边框，与 WinlatorDropdown 尺寸一致。
+ */
+@Composable
+fun WinlatorTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        modifier = modifier
+            .height(WinlatorDimens.ControlHeight)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+        singleLine = singleLine,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = keyboardOptions,
+        decorationBox = { innerTextField ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty() && placeholder != null) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                innerTextField()
+            }
+        },
+    )
+}
+
+/**
+ * 标准图标按钮：镂空样式，与 WinlatorOutlinedButton 保持一致（透明背景 + 主题色描边 + 主题色图标）。
+ */
+@Composable
+fun WinlatorActionIconButton(
+    iconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
+    Box(
+        modifier = modifier
+            .size(WinlatorDimens.IconButtonSize)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(WinlatorDimens.IconSize),
+        )
+    }
+}
+
+/**
+ * 标准图标按钮（ImageVector 版）：与上面的 drawable 版共用同一镂空样式。
+ */
+@Composable
+fun WinlatorActionIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
+    Box(
+        modifier = modifier
+            .size(WinlatorDimens.IconButtonSize)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(WinlatorDimens.IconSize),
+        )
+    }
+}
+
+/**
+ * 标准实底图标按钮：背景色 + 边框 + 自定义图标色。
+ * 用于卡片上的操作图标按钮（如容器卡片的运行/编辑/菜单）。
+ */
+@Composable
+fun WinlatorSurfaceIconButton(
+    iconRes: Int,
+    contentDescription: String?,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    Box(
+        modifier = modifier
+            .height(WinlatorDimens.IconButtonSize)
+            .widthIn(min = WinlatorDimens.IconButtonSize)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.background)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(WinlatorDimens.IconSize),
+        )
+    }
+}
+
+/**
+ * 标准操作按钮：36dp 高、8dp 圆角、表面色 + 边框。
+ */
+@Composable
+fun WinlatorActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    Box(
+        modifier = modifier
+            .height(WinlatorDimens.CompactControlHeight)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 标准镂空（描边）按钮：透明背景 + 主题色描边 + 主题色文字。
+ * 统一用于对话框底栏、重置等操作按钮。
+ */
+@Composable
+fun WinlatorOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tone: Color = MaterialTheme.colorScheme.primary,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
+    Box(
+        modifier = modifier
+            .widthIn(min = WinlatorDimens.OutlinedButtonMinWidth)
+            .height(WinlatorDimens.CompactControlHeight)
+            .clip(shape)
+            .border(1.dp, tone.copy(alpha = 0.4f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = rememberRipple(color = tone),
+                onClick = onClick,
+            )
+            .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = tone,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * 标准实底填充按钮：主题色背景 + 主题色上文字。
+ * 统一用于对话框主操作（如确定按钮）。
+ */
+@Composable
+fun WinlatorFilledButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
+    val background = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+    val contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)
+    Box(
+        modifier = modifier
+            .widthIn(min = WinlatorDimens.OutlinedButtonMinWidth)
+            .height(WinlatorDimens.CompactControlHeight)
+            .clip(shape)
+            .background(background)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = rememberRipple(color = contentColor),
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * 垂直分隔线：1dp 宽，用于内联控件之间。
+ */
+@Composable
+fun WinlatorVerticalDivider(
+    modifier: Modifier = Modifier,
+    height: Dp = 28.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(width = WinlatorDimens.DividerThickness, height = height)
+            .background(MaterialTheme.colorScheme.outline),
+    )
+}
+
+/**
+ * 水平分隔线：1dp 高，占满宽度。
+ */
+@Composable
+fun WinlatorHorizontalDivider(
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(WinlatorDimens.DividerThickness)
+            .background(MaterialTheme.colorScheme.outline),
+    )
+}
+
+/**
+ * 标准复选框行：复选框 + 文本。
+ */
+@Composable
+fun WinlatorCheckBoxRow(
+    text: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    startPadding: Dp = 0.dp,
+    enabled: Boolean = true,
+    rowClickable: Boolean = false,
+) {
+    val clickModifier = if (rowClickable) {
+        Modifier.clickable(enabled = enabled) { onCheckedChange(!checked) }
+    } else {
+        Modifier
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, start = startPadding)
+            .then(clickModifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 标准开关：统一使用 Material3 Switch 样式（与「启用HUD」一致），选中态使用主题 primary 色。
+ */
+@Composable
+fun WinlatorSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 标准标签胶囊：用于展示可删除的标签项。
+ */
+@Composable
+fun WinlatorChannelChip(
+    text: String,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val isDark = LocalDarkTheme.current
+    val background = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
+    val border = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .border(1.dp, border, shape)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+        )
+        Icon(
+            painter = painterResource(R.drawable.icon_remove),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .size(WinlatorDimens.IconSize)
+                .clickable(onClick = onRemove),
+        )
+    }
+}
+
+/**
+ * 标准滑杆：封装原生 com.winlator.widget.SeekBar，自带数值/后缀显示，与 WinNative 风格一致。
+ */
+@Composable
+fun WinlatorSeekBar(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..100f,
+    step: Float = 1f,
+    suffix: String = "",
+) {
+    AndroidView(
+        factory = { context ->
+            SeekBar(context).apply {
+                setMinValue(valueRange.start)
+                setMaxValue(valueRange.endInclusive)
+                setStep(step)
+                setSuffix(suffix)
+                setValue(value)
+                setOnValueChangeListener { _, newValue -> onValueChange(newValue) }
+            }
+        },
+        update = { seekBar ->
+            if (!seekBar.isPressed && seekBar.getValue() != value) seekBar.setValue(value)
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .wrapContentHeight(),
     )
 }

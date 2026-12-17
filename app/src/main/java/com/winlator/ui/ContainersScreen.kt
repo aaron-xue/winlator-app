@@ -117,14 +117,7 @@ fun ContainersScreen(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        modifier = Modifier.padding(start = 4.dp),
-    )
+    WinlatorSectionLabel(text)
 }
 
 @Composable
@@ -204,7 +197,7 @@ private fun ContainerCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.weight(1f))
-            CardIconButton(
+            WinlatorSurfaceIconButton(
                 iconRes = R.drawable.icon_list_item_menu,
                 contentDescription = stringResource(R.string.edit),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -260,14 +253,14 @@ private fun ContainerCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CardActionButton(
+            WinlatorSurfaceIconButton(
                 modifier = Modifier.weight(1f),
                 iconRes = R.drawable.icon_run,
                 contentDescription = stringResource(R.string.run),
                 tint = MaterialTheme.colorScheme.primary,
                 onClick = onRun,
             )
-            CardActionButton(
+            WinlatorSurfaceIconButton(
                 modifier = Modifier.weight(1f),
                 iconRes = R.drawable.icon_edit,
                 contentDescription = stringResource(R.string.edit),
@@ -295,57 +288,6 @@ private fun CardIconBox(
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun CardIconButton(
-    iconRes: Int,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun CardActionButton(
-    modifier: Modifier = Modifier,
-    iconRes: Int,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
         )
     }
 }

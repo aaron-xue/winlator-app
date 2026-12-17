@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:orientation="horizontal"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
     android:gravity="center_vertical">
 
     <TextView
@@ -22,32 +24,40 @@
             style="@style/ComboBox"
             android:layout_width="match_parent"
             android:id="@+id/Spinner"
+            android:background="@drawable/env_var_dropdown_background"
             android:visibility="gone" />
 
         <com.winlator.widget.MultiSelectionComboBox
             style="@style/MultiSelectionComboBox"
             android:id="@+id/MultiSelectionComboBox"
             android:layout_width="match_parent"
+            android:background="@drawable/env_var_dropdown_background"
             android:visibility="gone" />
 
-        <ToggleButton
-            android:id="@+id/ToggleButton"
-            android:layout_width="64dp"
-            android:layout_height="32dp"
-            android:background="@drawable/toggle_button_selector"
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/Switch"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:thumb="@drawable/winlator_switch_thumb"
+            app:track="@drawable/winlator_switch_track"
             android:visibility="gone"
-            android:textOn=""
-            android:textOff="" />
+            app:thumbTint="@color/winlator_switch_thumb_tint"
+            app:trackTint="@color/winlator_switch_track_tint" />
 
         <EditText
             style="@style/EditText"
             android:id="@+id/EditText"
             android:layout_width="match_parent"
+            android:background="@drawable/env_var_edit_text"
             android:visibility="gone" />
     </LinearLayout>
 
     <ImageButton
         style="@style/ListMenuButton"
         android:id="@+id/BTRemove"
-        android:src="@drawable/icon_remove" />
+        android:layout_marginLeft="8dp"
+        android:padding="6dp"
+        android:src="@drawable/icon_remove"
+        android:background="@drawable/env_var_remove_button"
+        android:tint="?attr/colorAccent" />
 </LinearLayout>

@@ -1655,27 +1655,12 @@ object DirectoryPickerDialog {
         tone: Color = Accent,
         onClick: () -> Unit,
     ) {
-        Box(
-                modifier =
-                    modifier
-                    .widthIn(min = 74.dp)
-                    .height(FooterButtonHeight)
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, tone.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = rememberRipple(color = tone),
-                        onClick = onClick,
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                color = tone,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        WinlatorOutlinedButton(
+            text = label,
+            onClick = onClick,
+            modifier = modifier,
+            tone = tone,
+        )
     }
 
     private fun buildEntries(

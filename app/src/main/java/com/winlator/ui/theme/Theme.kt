@@ -7,6 +7,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -20,6 +22,9 @@ val WinlatorAccent = Color(0xFF1A9FFF)
 val WinlatorAccentBright = Color(0xFF29B6F6)
 val WinlatorTextPrimary = Color(0xFFF0F4FF)
 val WinlatorTextSecondary = Color(0xFF9CB0C7)
+
+/** 当前是否使用深色主题，供组件按主题选择配色。 */
+val LocalDarkTheme = staticCompositionLocalOf { true }
 
 private val DarkColorScheme = darkColorScheme(
     primary = WinlatorAccent,
@@ -122,10 +127,12 @@ fun WinlatorTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = WinlatorTypography,
-        shapes = WinlatorShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = WinlatorTypography,
+            shapes = WinlatorShapes,
+            content = content,
+        )
+    }
 }

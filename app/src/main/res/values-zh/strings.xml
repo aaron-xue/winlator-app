@@ -103,6 +103,9 @@
     <string name="show_touchscreen_controls">显示触摸屏控制</string>
     <string name="settings">设置</string>
     <string name="components">组件</string>
+    <string name="directx">DX函数设置</string>
+    <string name="exec_arguments">Exec参数</string>
+    <string name="install_online">在线安装</string>
     <string name="drives">驱动器</string>
     <string name="drive">驱动器</string>
     <string name="force_fullscreen">强制全屏</string>
@@ -127,6 +130,7 @@
     <string name="estimated_used_space">预估已用空间</string>
     <string name="advanced">高级</string>
     <string name="system">系统</string>
+    <string name="runtime_environment">运行时环境</string>
     <string name="box64_preset">Box64 预设</string>
     <string name="box64_version">Box64 版本</string>
     <string name="letter">盘符</string>
@@ -321,6 +325,7 @@
     <string name="controls_profile">控制配置文件</string>
     <string name="do_you_want_to_reset_configurations">是否重置配置？</string>
     <string name="the_settings_have_been_changed_do_you_want_to_restart_the_app">设置已更改，是否重启应用？</string>
+    <string name="hud">HUD</string>
     <string name="hud_enable">启用 HUD</string>
     <string name="renderer">渲染器</string>
     <string name="default_no_override">默认（不覆盖）</string>

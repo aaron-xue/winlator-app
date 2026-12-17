@@ -19,8 +19,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,14 +29,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,18 +42,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
@@ -72,6 +61,7 @@ import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.ContentDialog
 import com.winlator.contentdialog.GamepadPlayerConfigDialog
 import com.winlator.contentdialog.SoundFontTestDialog
+import com.winlator.contentdialog.WineDebugChannelsDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
 import com.winlator.core.DefaultVersion
@@ -84,8 +74,17 @@ import com.winlator.core.StringUtils
 import com.winlator.core.WineInfo
 import com.winlator.core.WineInstaller
 import com.winlator.services.NotificationUtils
+import com.winlator.ui.WinlatorActionIconButton
+import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorChannelChip
+import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorDimens
+import com.winlator.ui.WinlatorDropdown
+import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.WinlatorSeekBar
+import com.winlator.ui.WinlatorVerticalDivider
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.ColorPickerView
 import com.winlator.widget.LogView
@@ -426,7 +425,7 @@ class SettingsFragment : Fragment() {
 
     private fun testSoundFont() {
         val identifier = soundFontItems.getOrNull(soundFontIndex) ?: return
-        SoundFontTestDialog(requireContext(), identifier).show()
+        SoundFontTestDialog(requireView(), identifier).show()
     }
 
     private fun loadBox64Presets() {
@@ -440,17 +439,15 @@ class SettingsFragment : Fragment() {
     }
 
     private fun addBox64Preset() {
-        val context = requireContext()
-        val dialog = Box64EditPresetDialog(context, null)
-        dialog.setOnConfirmCallback { loadBox64Presets() }
+        val dialog = Box64EditPresetDialog(requireView(), null)
+        dialog.onConfirmCallback = { loadBox64Presets() }
         dialog.show()
     }
 
     private fun editBox64Preset() {
-        val context = requireContext()
         val presetId = box64Presets.getOrNull(box64PresetIndex)?.id ?: return
-        val dialog = Box64EditPresetDialog(context, presetId)
-        dialog.setOnConfirmCallback { loadBox64Presets() }
+        val dialog = Box64EditPresetDialog(requireView(), presetId)
+        dialog.onConfirmCallback = { loadBox64Presets() }
         dialog.show()
     }
 
@@ -666,13 +663,13 @@ class SettingsFragment : Fragment() {
             JSONArray()
         }
         val items = ArrayUtils.toStringArray(jsonArray)
-        ContentDialog.showSelectionList(context, R.string.wine_debug_channel, items, true) { positions ->
+        WineDebugChannelsDialog(requireView(), items.toList()) { positions ->
             val newList = wineDebugChannels.toMutableList()
             for (position in positions) {
                 if (!newList.contains(items[position])) newList.add(items[position])
             }
             wineDebugChannels = newList
-        }
+        }.show()
     }
 
     private fun resetWineDebugChannels() {
@@ -852,28 +849,28 @@ private fun SettingsScreen(
             WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.mouse))
 
-                Label(R.string.cursor_speed)
-                Slider(
+                WinlatorFieldLabel(R.string.cursor_speed)
+                WinlatorSeekBar(
                     value = cursorSpeed,
                     onValueChange = onCursorSpeedChange,
                     valueRange = 10f..200f,
-                    modifier = Modifier.fillMaxWidth(),
+                    suffix = "%",
                 )
 
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
-                        Label(R.string.cursor_size)
-                        Slider(
+                        WinlatorFieldLabel(R.string.cursor_size)
+                        WinlatorSeekBar(
                             value = cursorSize,
                             onValueChange = onCursorSizeChange,
                             valueRange = 100f..200f,
-                            steps = 19,
-                            modifier = Modifier.fillMaxWidth(),
+                            step = 5f,
+                            suffix = "%",
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Label(R.string.color)
+                        WinlatorFieldLabel(R.string.color)
                         AndroidView(
                             factory = { colorPickerView },
                             modifier = Modifier.width(84.dp),
@@ -881,11 +878,11 @@ private fun SettingsScreen(
                     }
                 }
 
-                CheckBoxRow(stringResource(R.string.move_cursor_to_touchpoint), moveCursorToTouchpoint, onMoveCursorToTouchpointChange)
-                CheckBoxRow(stringResource(R.string.capture_pointer_on_external_mouse), capturePointerOnExternalMouse, onCapturePointerOnExternalMouseChange)
-                CheckBoxRow(stringResource(R.string.mouse_acceleration), mouseAcceleration, onMouseAccelerationChange)
+                WinlatorCheckBoxRow(stringResource(R.string.move_cursor_to_touchpoint), moveCursorToTouchpoint, onMoveCursorToTouchpointChange)
+                WinlatorCheckBoxRow(stringResource(R.string.capture_pointer_on_external_mouse), capturePointerOnExternalMouse, onCapturePointerOnExternalMouseChange)
+                WinlatorCheckBoxRow(stringResource(R.string.mouse_acceleration), mouseAcceleration, onMouseAccelerationChange)
                 if (mouseAcceleration) {
-                    Label(R.string.acceleration_amount)
+                    WinlatorFieldLabel(R.string.acceleration_amount)
                     Slider(
                         value = mouseAccelerationAmount,
                         onValueChange = onMouseAccelerationAmountChange,
@@ -899,8 +896,8 @@ private fun SettingsScreen(
             WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.game_controllers))
 
-                Label(R.string.gamepad_model)
-                DropDown(gamepadModels, gamepadModelIndex, onGamepadModelSelect)
+                WinlatorFieldLabel(R.string.gamepad_model)
+                WinlatorDropdown(gamepadModels, gamepadModelIndex, onGamepadModelSelect)
 
                 Row(
                     modifier = Modifier
@@ -913,7 +910,10 @@ private fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
+                    ) {
                         val gamepadPlayerIcons = intArrayOf(
                             R.drawable.gamepad_player_1,
                             R.drawable.gamepad_player_2,
@@ -921,10 +921,10 @@ private fun SettingsScreen(
                             R.drawable.gamepad_player_4,
                         )
                         gamepadPlayerIcons.forEachIndexed { index, iconRes ->
-                            ActionIconButton(iconRes, onClick = { onGamepadPlayerClick(index) })
+                            WinlatorActionIconButton(iconRes, onClick = { onGamepadPlayerClick(index) })
                         }
-                        VerticalDivider()
-                        ActionIconButton(R.drawable.icon_reset, onClick = onResetGamepadPlayerConfigs)
+                        WinlatorVerticalDivider()
+                        WinlatorActionIconButton(R.drawable.icon_reset, onClick = onResetGamepadPlayerConfigs)
                     }
                 }
             }
@@ -932,25 +932,29 @@ private fun SettingsScreen(
             WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.sound))
 
-                Label(R.string.midi_input_device)
-                DropDown(midiItems, midiIndex, onMidiSelect)
+                WinlatorFieldLabel(R.string.midi_input_device)
+                WinlatorDropdown(midiItems, midiIndex, onMidiSelect)
 
-                Label(R.string.midi_soundfont)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    DropDown(soundFontItems, soundFontIndex, onSoundFontSelect, Modifier.weight(1f))
-                    ActionIconButton(R.drawable.icon_piano, onClick = onSoundFontTest)
-                    ActionIconButton(R.drawable.icon_install, onClick = onSoundFontInstall)
-                    ActionIconButton(R.drawable.icon_remove, onClick = onSoundFontRemove)
+                WinlatorFieldLabel(R.string.midi_soundfont)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
+                ) {
+                    WinlatorDropdown(soundFontItems, soundFontIndex, onSoundFontSelect, Modifier.weight(1f))
+                    WinlatorActionIconButton(R.drawable.icon_piano, onClick = onSoundFontTest)
+                    WinlatorActionIconButton(R.drawable.icon_install, onClick = onSoundFontInstall)
+                    WinlatorActionIconButton(R.drawable.icon_remove, onClick = onSoundFontRemove)
                 }
             }
 
             WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.system))
 
-                Label(R.string.language)
-                DropDown(languageItems, languageIndex, onLanguageSelect)
+                WinlatorFieldLabel(R.string.language)
+                WinlatorDropdown(languageItems, languageIndex, onLanguageSelect)
 
-                Label(R.string.theme)
+                WinlatorFieldLabel(R.string.theme)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         modifier = Modifier.clickable { onAppThemeChange(SettingsFragment.APP_THEME_LIGHT.toInt()) },
@@ -974,36 +978,40 @@ private fun SettingsScreen(
                     }
                 }
 
-                CheckBoxRow(stringResource(R.string.open_android_browser_from_wine), openAndroidBrowserFromWine, onOpenAndroidBrowserFromWineChange)
-                CheckBoxRow(stringResource(R.string.use_android_clipboard_on_Wine), useAndroidClipboardOnWine, onUseAndroidClipboardOnWineChange)
-                CheckBoxRow(stringResource(R.string.enable_background_protection), enableBackgroundProtection, onEnableBackgroundProtectionChange)
+                WinlatorCheckBoxRow(stringResource(R.string.open_android_browser_from_wine), openAndroidBrowserFromWine, onOpenAndroidBrowserFromWineChange)
+                WinlatorCheckBoxRow(stringResource(R.string.use_android_clipboard_on_Wine), useAndroidClipboardOnWine, onUseAndroidClipboardOnWineChange)
+                WinlatorCheckBoxRow(stringResource(R.string.enable_background_protection), enableBackgroundProtection, onEnableBackgroundProtectionChange)
                 if (enableBackgroundProtection) {
-                    CheckBoxRow(
+                    WinlatorCheckBoxRow(
                         text = stringResource(R.string.enable_background_wakelock),
                         checked = enableBackgroundWakelock,
                         onCheckedChange = onEnableBackgroundWakelockChange,
                         startPadding = 24.dp,
                     )
                 }
-                CheckBoxRow(stringResource(R.string.save_mem_on_run_from_steam), saveMemOnRunFromSteam, onSaveMemOnRunFromSteamChange)
+                WinlatorCheckBoxRow(stringResource(R.string.save_mem_on_run_from_steam), saveMemOnRunFromSteam, onSaveMemOnRunFromSteamChange)
             }
 
             WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.advanced))
 
-                Label(R.string.box64_version)
-                DropDown(box64VersionItems, box64VersionIndex, onBox64VersionSelect)
+                WinlatorFieldLabel(R.string.box64_version)
+                WinlatorDropdown(box64VersionItems, box64VersionIndex, onBox64VersionSelect)
 
-                Label(R.string.box64_preset)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    DropDown(box64PresetItems, box64PresetIndex, onBox64PresetSelect, Modifier.weight(1f))
-                    ActionIconButton(R.drawable.icon_add, onClick = onAddBox64Preset)
-                    ActionIconButton(R.drawable.icon_edit, onClick = onEditBox64Preset)
-                    ActionIconButton(R.drawable.icon_duplicate, onClick = onDuplicateBox64Preset)
-                    ActionIconButton(R.drawable.icon_remove, onClick = onRemoveBox64Preset)
+                WinlatorFieldLabel(R.string.box64_preset)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
+                ) {
+                    WinlatorDropdown(box64PresetItems, box64PresetIndex, onBox64PresetSelect, Modifier.weight(1f))
+                    WinlatorActionIconButton(R.drawable.icon_add, onClick = onAddBox64Preset)
+                    WinlatorActionIconButton(R.drawable.icon_edit, onClick = onEditBox64Preset)
+                    WinlatorActionIconButton(R.drawable.icon_duplicate, onClick = onDuplicateBox64Preset)
+                    WinlatorActionIconButton(R.drawable.icon_remove, onClick = onRemoveBox64Preset)
                 }
 
-                CheckBoxRow(stringResource(R.string.enable_wine_debug), enableWineDebug, onEnableWineDebugChange)
+                WinlatorCheckBoxRow(stringResource(R.string.enable_wine_debug), enableWineDebug, onEnableWineDebugChange)
 
                 Row(
                     modifier = Modifier
@@ -1011,18 +1019,19 @@ private fun SettingsScreen(
                         .horizontalScroll(rememberScrollState())
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
                 ) {
-                    ActionIconButton(R.drawable.icon_add, onClick = onAddWineDebugChannel)
-                    ActionIconButton(R.drawable.icon_reset, onClick = onResetWineDebugChannels)
+                    WinlatorActionIconButton(R.drawable.icon_add, onClick = onAddWineDebugChannel)
+                    WinlatorActionIconButton(R.drawable.icon_reset, onClick = onResetWineDebugChannels)
                     wineDebugChannels.forEachIndexed { index, channel ->
-                        ChannelChip(channel, onRemove = { onRemoveWineDebugChannel(index) })
+                        WinlatorChannelChip(channel, onRemove = { onRemoveWineDebugChannel(index) })
                     }
                 }
 
-                Label(R.string.box64_logs)
-                DropDown(box64LogsItems, box64LogsIndex, onBox64LogsSelect)
+                WinlatorFieldLabel(R.string.box64_logs)
+                WinlatorDropdown(box64LogsItems, box64LogsIndex, onBox64LogsSelect)
 
-                CheckBoxRow(stringResource(R.string.save_logs_to_file), saveLogsToFile, onSaveLogsToFileChange)
+                WinlatorCheckBoxRow(stringResource(R.string.save_logs_to_file), saveLogsToFile, onSaveLogsToFileChange)
                 if (saveLogsToFile) {
                     OutlinedTextField(
                         value = logFile,
@@ -1040,17 +1049,18 @@ private fun SettingsScreen(
                     WinlatorGroupTitle(stringResource(R.string.wine_version))
 
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        DropDown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
-                        ActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
-                        ActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
+                        WinlatorDropdown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
+                        WinlatorActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
+                        WinlatorActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
                     }
                 }
             }
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Button(onClick = onReinstallSystemFiles) {
-                    Text(stringResource(R.string.reinstall_system_files))
-                }
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.reinstall_system_files),
+                    onClick = onReinstallSystemFiles,
+                )
             }
         }
 
@@ -1063,135 +1073,5 @@ private fun SettingsScreen(
         ) {
             Icon(painterResource(R.drawable.icon_confirm), contentDescription = null, tint = Color.White)
         }
-    }
-}
-
-@Composable
-private fun Label(textRes: Int) {
-    Text(
-        text = stringResource(textRes),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-    )
-}
-
-@Composable
-private fun DropDown(
-    items: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
-    Box(modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                .clickable { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = items.getOrElse(selectedIndex) { "" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            items.forEachIndexed { index, item ->
-                DropdownMenuItem(
-                    text = { Text(item) },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionIconButton(iconRes: Int, onClick: () -> Unit) {
-    Icon(
-        painter = painterResource(iconRes),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .size(40.dp, 36.dp)
-            .clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun VerticalDivider() {
-    Box(
-        modifier = Modifier
-            .size(width = 1.dp, height = 28.dp)
-            .background(MaterialTheme.colorScheme.outline),
-    )
-}
-
-@Composable
-private fun CheckBoxRow(
-    text: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    startPadding: androidx.compose.ui.unit.Dp = 0.dp,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, start = startPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun ChannelChip(channel: String, onRemove: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = channel,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-        )
-        Icon(
-            painter = painterResource(R.drawable.icon_remove),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .size(28.dp, 24.dp)
-                .clickable(onClick = onRemove),
-        )
     }
 }

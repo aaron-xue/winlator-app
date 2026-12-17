@@ -35,9 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Code
@@ -46,15 +44,12 @@ import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,13 +96,22 @@ import com.winlator.contentdialog.AudioDriverConfigDialog
 import com.winlator.contentdialog.ContentDialog
 import com.winlator.contentdialog.VortekConfigDialog
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.WinlatorActionIconButton
+import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorDropdown
+import com.winlator.ui.WinlatorFieldLabel
+import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.WinlatorOutlinedButton
+import com.winlator.ui.WinlatorSeekBar
+import com.winlator.ui.WinlatorSwitch
+import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.CPUListView
 import com.winlator.widget.ColorPickerView
 import com.winlator.widget.EnvVarsView
 import com.winlator.widget.FrameRating
 import com.winlator.widget.ImagePickerView
-import com.winlator.widget.SeekBar
 import com.winlator.win32.MSLogFont
 import com.winlator.win32.WinVersions
 import kotlinx.coroutines.CoroutineScope
@@ -331,23 +335,11 @@ class ContainerSettingsComposeDialog(
             mutableStateOf(MmkvPreferences.getDefault().getBoolean("fps_monitor_enabled", false))
         }
         val hudPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-        val hudScaleSeekBar = remember {
-            SeekBar(context).apply {
-                setMinValue(50f)
-                setMaxValue(200f)
-                setStep(10f)
-                setSuffix("%")
-                setValue(hudPreferences.getFloat(FrameRating.PREF_HUD_SCALE, 1.0f) * 100f)
-            }
+        var hudScale by remember {
+            mutableStateOf(hudPreferences.getFloat(FrameRating.PREF_HUD_SCALE, 1.0f) * 100f)
         }
-        val hudAlphaSeekBar = remember {
-            SeekBar(context).apply {
-                setMinValue(20f)
-                setMaxValue(100f)
-                setStep(5f)
-                setSuffix("%")
-                setValue(hudPreferences.getFloat(FrameRating.PREF_HUD_ALPHA, 1.0f) * 100f)
-            }
+        var hudAlpha by remember {
+            mutableStateOf(hudPreferences.getFloat(FrameRating.PREF_HUD_ALPHA, 1.0f) * 100f)
         }
         val hudElements = remember {
             val mask = hudPreferences.getInt(FrameRating.PREF_HUD_ELEMENTS, DEFAULT_HUD_ELEMENTS_MASK)
@@ -448,15 +440,7 @@ class ContainerSettingsComposeDialog(
             WineConfig(fontPosition, dpi, mouseWarpPosition)
         }
         var systemFontPosition by remember { mutableStateOf(wineConfig.fontPosition) }
-        val dpiSeekBar = remember {
-            SeekBar(context).apply {
-                setMinValue(96f)
-                setMaxValue(240f)
-                setStep(24f)
-                setSuffix(" dpi")
-                setValue(wineConfig.dpi.toFloat())
-            }
-        }
+        var dpi by remember { mutableStateOf(wineConfig.dpi.toFloat()) }
         var mouseWarpOverridePosition by remember { mutableStateOf(wineConfig.mouseWarpPosition) }
 
         // Windows version (advanced section)
@@ -551,7 +535,7 @@ class ContainerSettingsComposeDialog(
             val userRegFile = File(target.rootDir, ".wine/user.reg")
             WineRegistryEditor(userRegFile).use { registryEditor ->
                 WineUtils.setSystemFont(registryEditor, systemFontOptions[systemFontPosition])
-                registryEditor.setDwordValue("Control Panel\\Desktop", "LogPixels", dpiSeekBar.getValue().toInt())
+                registryEditor.setDwordValue("Control Panel\\Desktop", "LogPixels", dpi.toInt())
                 val mouseWarpOverrideValues = arrayOf("disable", "enable", "force")
                 registryEditor.setStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", mouseWarpOverrideValues[mouseWarpOverridePosition])
                 registryEditor.setStringValue("Software\\Wine\\Direct3D", "shader_backend", "glsl")
@@ -588,8 +572,8 @@ class ContainerSettingsComposeDialog(
             val fpsLimit = fpsLimitValues[fpsLimitPosition]
 
             hudPreferences.edit()
-                .putFloat(FrameRating.PREF_HUD_SCALE, hudScaleSeekBar.getValue() / 100f)
-                .putFloat(FrameRating.PREF_HUD_ALPHA, hudAlphaSeekBar.getValue() / 100f)
+                .putFloat(FrameRating.PREF_HUD_SCALE, hudScale / 100f)
+                .putFloat(FrameRating.PREF_HUD_ALPHA, hudAlpha / 100f)
                 .putInt(FrameRating.PREF_HUD_ELEMENTS, hudElementsMask)
                 .apply()
             MmkvPreferences.getDefault().edit().putBoolean("fps_monitor_enabled", hudEnabled).apply()
@@ -679,23 +663,30 @@ class ContainerSettingsComposeDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                        .padding(top = 8.dp, start = 12.dp, end = 12.dp)
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = context.getString(R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
-                    }
+                    WinlatorActionIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = context.getString(R.string.cancel),
+                        onClick = onClose,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                     Text(
                         context.getString(if (isEditMode) R.string.edit_container else R.string.new_container),
-                        Modifier.weight(1f),
+                        Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Button(onClick = { onConfirm() }) {
-                        Text(context.getString(R.string.ok))
-                    }
+                    WinlatorFilledButton(
+                        text = context.getString(R.string.ok),
+                        onClick = { onConfirm() },
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
@@ -712,181 +703,210 @@ class ContainerSettingsComposeDialog(
                     Box(
                         contentModifier
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp)
+                            .padding(16.dp)
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (selectedSection) {
                                 0 -> {
-                                    FieldLabel(context.getString(R.string.name))
-                                    OutlinedTextField(
-                                        value = name,
-                                        onValueChange = { name = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                                    )
-
-                                    FieldLabel(context.getString(R.string.screen_size))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DropdownSelector(
-                                            options = screenSizeOptions,
-                                            selectedIndex = screenSizePosition,
-                                            onSelected = { screenSizePosition = it },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        if (screenSizePosition == 0) {
-                                            OutlinedTextField(
-                                                value = customWidth,
-                                                onValueChange = { customWidth = it },
-                                                modifier = Modifier.width(78.dp),
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                placeholder = { Text(context.getString(R.string.width)) },
-                                            )
-                                            Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
-                                            OutlinedTextField(
-                                                value = customHeight,
-                                                onValueChange = { customHeight = it },
-                                                modifier = Modifier.width(78.dp),
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                placeholder = { Text(context.getString(R.string.height)) },
-                                            )
-                                        }
-                                    }
-
-                                    if (wineInfos.size > 1) {
-                                        DropdownField(
-                                            label = context.getString(R.string.wine_version),
-                                            options = wineInfos.map { it.toString() },
-                                            selectedIndex = wineVersionPosition,
-                                            onSelected = { wineVersionPosition = it },
-                                            enabled = !isEditMode,
-                                        )
-                                    }
-
-                                    FieldLabel(context.getString(R.string.graphics_driver))
-                                    AndroidViewWrap(graphicsDriverContainer)
-
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
-                                        IconButton(onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) }) {
-                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    AndroidViewWrap(dxWrapperContainer)
-
-                                    FieldLabel(context.getString(R.string.audio_driver))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DropdownSelector(
-                                            options = audioDriverOptions,
-                                            selectedIndex = audioDriverPosition,
-                                            onSelected = { audioDriverPosition = it },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        IconButton(onClick = { AudioDriverConfigDialog(audioDriverConfigAnchor).show() }) {
-                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MaterialTheme.colorScheme.surface)
-                                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                            .clickable { hudEnabled = !hudEnabled }
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            context.getString(R.string.hud_enable),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Switch(checked = hudEnabled, onCheckedChange = { hudEnabled = it })
-                                    }
-
-                                    if (hudEnabled) {
-                                        FieldLabel(context.getString(R.string.hud_scale))
-                                        AndroidViewWrap(hudScaleSeekBar)
-
-                                        FieldLabel(context.getString(R.string.hud_opacity))
-                                        AndroidViewWrap(hudAlphaSeekBar)
-
-                                        FieldLabel(context.getString(R.string.hud_elements))
-                                        FlowRow(
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.general))
+                                        FieldLabel(context.getString(R.string.name))
+                                        OutlinedTextField(
+                                            value = name,
+                                            onValueChange = { name = it },
                                             modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                        )
+
+                                        FieldLabel(context.getString(R.string.screen_size))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            hudElementOrder.forEach { index ->
-                                                HudElementChip(
-                                                    label = hudElementLabel(index),
-                                                    checked = hudElements[index],
-                                                    onClick = { hudElements[index] = !hudElements[index] },
+                                            DropdownSelector(
+                                                options = screenSizeOptions,
+                                                selectedIndex = screenSizePosition,
+                                                onSelected = { screenSizePosition = it },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (screenSizePosition == 0) {
+                                                OutlinedTextField(
+                                                    value = customWidth,
+                                                    onValueChange = { customWidth = it },
+                                                    modifier = Modifier.width(78.dp),
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    placeholder = { Text(context.getString(R.string.width)) },
+                                                )
+                                                Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
+                                                OutlinedTextField(
+                                                    value = customHeight,
+                                                    onValueChange = { customHeight = it },
+                                                    modifier = Modifier.width(78.dp),
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    placeholder = { Text(context.getString(R.string.height)) },
                                                 )
                                             }
                                         }
+
+                                        if (wineInfos.size > 1) {
+                                            DropdownField(
+                                                label = context.getString(R.string.wine_version),
+                                                options = wineInfos.map { it.toString() },
+                                                selectedIndex = wineVersionPosition,
+                                                onSelected = { wineVersionPosition = it },
+                                                enabled = !isEditMode,
+                                            )
+                                        }
+
+                                        FieldLabel(context.getString(R.string.graphics_driver))
+                                        AndroidViewWrap(graphicsDriverContainer)
+
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
+                                            WinlatorActionIconButton(
+                                                icon = Icons.Filled.Settings,
+                                                contentDescription = null,
+                                                onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
+                                            )
+                                        }
+                                        AndroidViewWrap(dxWrapperContainer)
+
+                                        FieldLabel(context.getString(R.string.audio_driver))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DropdownSelector(
+                                                options = audioDriverOptions,
+                                                selectedIndex = audioDriverPosition,
+                                                onSelected = { audioDriverPosition = it },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            WinlatorActionIconButton(
+                                                icon = Icons.Filled.Settings,
+                                                contentDescription = null,
+                                                onClick = { AudioDriverConfigDialog(audioDriverConfigAnchor).show() },
+                                            )
+                                        }
                                     }
 
-                                    DropdownField(
-                                        label = context.getString(R.string.fps_limit),
-                                        options = fpsLimitOptions,
-                                        selectedIndex = fpsLimitPosition,
-                                        onSelected = { fpsLimitPosition = it },
-                                    )
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.hud))
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                                .clickable { hudEnabled = !hudEnabled }
+                                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                context.getString(R.string.hud_enable),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            WinlatorSwitch(checked = hudEnabled, onCheckedChange = { hudEnabled = it })
+                                        }
 
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 16.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            context.getString(R.string.frame_generation),
-                                            Modifier.weight(1f),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Switch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
-                                    }
+                                        if (hudEnabled) {
+                                            FieldLabel(context.getString(R.string.hud_scale))
+                                            WinlatorSeekBar(
+                                                value = hudScale,
+                                                onValueChange = { hudScale = it },
+                                                valueRange = 50f..200f,
+                                                step = 10f,
+                                                suffix = "%",
+                                            )
 
-                                    DropdownField(
-                                        label = context.getString(R.string.frame_generation_multiplier),
-                                        options = frameGenMultiplierOptions.map { "${it}x" },
-                                        selectedIndex = frameGenerationMultiplierPosition,
-                                        onSelected = { frameGenerationMultiplierPosition = it },
-                                        enabled = frameGenerationEnabled,
-                                    )
+                                            FieldLabel(context.getString(R.string.hud_opacity))
+                                            WinlatorSeekBar(
+                                                value = hudAlpha,
+                                                onValueChange = { hudAlpha = it },
+                                                valueRange = 20f..100f,
+                                                step = 5f,
+                                                suffix = "%",
+                                            )
 
-                                    DropdownField(
-                                        label = context.getString(R.string.frame_generation_flow_scale),
-                                        options = frameGenFlowScaleOptions.map {
-                                            when {
-                                                it <= 25 -> context.getString(R.string.frame_generation_flow_low)
-                                                it <= 50 -> context.getString(R.string.frame_generation_flow_medium)
-                                                it <= 75 -> context.getString(R.string.frame_generation_flow_high)
-                                                else -> context.getString(R.string.frame_generation_flow_ultra)
+                                            FieldLabel(context.getString(R.string.hud_elements))
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                hudElementOrder.forEach { index ->
+                                                    HudElementChip(
+                                                        label = hudElementLabel(index),
+                                                        checked = hudElements[index],
+                                                        onClick = { hudElements[index] = !hudElements[index] },
+                                                    )
+                                                }
                                             }
-                                        },
-                                        selectedIndex = frameGenerationFlowScalePosition,
-                                        onSelected = { frameGenerationFlowScalePosition = it },
-                                        enabled = frameGenerationEnabled,
-                                    )
+                                        }
+                                    }
+
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.performance))
+                                        DropdownField(
+                                            label = context.getString(R.string.fps_limit),
+                                            options = fpsLimitOptions,
+                                            selectedIndex = fpsLimitPosition,
+                                            onSelected = { fpsLimitPosition = it },
+                                        )
+
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                context.getString(R.string.frame_generation),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            WinlatorSwitch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
+                                        }
+
+                                        DropdownField(
+                                            label = context.getString(R.string.frame_generation_multiplier),
+                                            options = frameGenMultiplierOptions.map { "${it}x" },
+                                            selectedIndex = frameGenerationMultiplierPosition,
+                                            onSelected = { frameGenerationMultiplierPosition = it },
+                                            enabled = frameGenerationEnabled,
+                                        )
+
+                                        DropdownField(
+                                            label = context.getString(R.string.frame_generation_flow_scale),
+                                            options = frameGenFlowScaleOptions.map {
+                                                when {
+                                                    it <= 25 -> context.getString(R.string.frame_generation_flow_low)
+                                                    it <= 50 -> context.getString(R.string.frame_generation_flow_medium)
+                                                    it <= 75 -> context.getString(R.string.frame_generation_flow_high)
+                                                    else -> context.getString(R.string.frame_generation_flow_ultra)
+                                                }
+                                            },
+                                            selectedIndex = frameGenerationFlowScalePosition,
+                                            onSelected = { frameGenerationFlowScalePosition = it },
+                                            enabled = frameGenerationEnabled,
+                                        )
+                                    }
                                 }
                                 1 -> WineConfigurationTab(
                                     light = desktopThemeLight,
@@ -899,7 +919,8 @@ class ContainerSettingsComposeDialog(
                                     systemFontOptions = systemFontOptions,
                                     systemFontPosition = systemFontPosition,
                                     onSystemFontChange = { systemFontPosition = it },
-                                    dpiSeekBar = dpiSeekBar,
+                                    dpi = dpi,
+                                    onDpiChange = { dpi = it },
                                     mouseWarpOptions = mouseWarpOptions,
                                     mouseWarpOverridePosition = mouseWarpOverridePosition,
                                     onMouseWarpOverrideChange = { mouseWarpOverridePosition = it },
@@ -934,7 +955,6 @@ class ContainerSettingsComposeDialog(
                                 )
                             }
 
-                            Spacer(Modifier.height(24.dp))
                         }
                     }
                 }
@@ -1145,12 +1165,7 @@ private class DriveState(initialLetter: String, initialPath: String) {
 
 @Composable
 internal fun FieldLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 12.dp, bottom = 4.dp),
-    )
+    WinlatorFieldLabel(text, modifier)
 }
 
 @Composable
@@ -1174,41 +1189,13 @@ internal fun DropdownSelector(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) { expanded = true }
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    options.getOrElse(selectedIndex) { "" },
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        onSelected(index)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
+    WinlatorDropdown(
+        items = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelected,
+        modifier = modifier,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -1233,73 +1220,84 @@ private fun WineConfigurationTab(
     systemFontOptions: List<String>,
     systemFontPosition: Int,
     onSystemFontChange: (Int) -> Unit,
-    dpiSeekBar: SeekBar,
+    dpi: Float,
+    onDpiChange: (Float) -> Unit,
     mouseWarpOptions: List<String>,
     mouseWarpOverridePosition: Int,
     onMouseWarpOverrideChange: (Int) -> Unit,
 ) {
     val context = LocalContext.current
 
-    Column {
-        SectionTitle(context.getString(R.string.desktop))
-        FieldLabel(context.getString(R.string.theme))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.desktop))
+            FieldLabel(context.getString(R.string.theme))
             Row(
-                Modifier.clickable { onLightChange(true) },
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = light, onClick = { onLightChange(true) })
-                Text(context.getString(R.string.light), style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    Modifier.clickable { onLightChange(true) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = light, onClick = { onLightChange(true) })
+                    Text(context.getString(R.string.light), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Spacer(Modifier.width(16.dp))
+                Row(
+                    Modifier.clickable { onLightChange(false) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = !light, onClick = { onLightChange(false) })
+                    Text(context.getString(R.string.dark), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
             }
-            Spacer(Modifier.width(16.dp))
-            Row(
-                Modifier.clickable { onLightChange(false) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = !light, onClick = { onLightChange(false) })
-                Text(context.getString(R.string.dark), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
 
-        FieldLabel(context.getString(R.string.background))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DropdownSelector(
-                options = backgroundTypeOptions,
-                selectedIndex = backgroundTypePosition,
-                onSelected = onBackgroundTypeChange,
-                modifier = Modifier.weight(1f),
+            FieldLabel(context.getString(R.string.background))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DropdownSelector(
+                    options = backgroundTypeOptions,
+                    selectedIndex = backgroundTypePosition,
+                    onSelected = onBackgroundTypeChange,
+                    modifier = Modifier.weight(1f),
+                )
+                if (backgroundTypePosition == WineThemeManager.BackgroundType.COLOR.ordinal) {
+                    AndroidViewWrap(colorPickerView)
+                } else if (backgroundTypePosition == WineThemeManager.BackgroundType.IMAGE.ordinal) {
+                    AndroidViewWrap(imagePickerView)
+                }
+            }
+
+            DropdownField(
+                label = context.getString(R.string.system_font),
+                options = systemFontOptions,
+                selectedIndex = systemFontPosition,
+                onSelected = onSystemFontChange,
             )
-            if (backgroundTypePosition == WineThemeManager.BackgroundType.COLOR.ordinal) {
-                AndroidViewWrap(colorPickerView)
-            } else if (backgroundTypePosition == WineThemeManager.BackgroundType.IMAGE.ordinal) {
-                AndroidViewWrap(imagePickerView)
-            }
+
+            FieldLabel(context.getString(R.string.dpi_font_size))
+            WinlatorSeekBar(
+                value = dpi,
+                onValueChange = onDpiChange,
+                valueRange = 96f..240f,
+                step = 24f,
+                suffix = " dpi",
+            )
         }
 
-        DropdownField(
-            label = context.getString(R.string.system_font),
-            options = systemFontOptions,
-            selectedIndex = systemFontPosition,
-            onSelected = onSystemFontChange,
-        )
-
-        FieldLabel(context.getString(R.string.dpi_font_size))
-        AndroidViewWrap(dpiSeekBar)
-
-        SectionTitle(context.getString(R.string.directinput))
-        DropdownField(
-            label = context.getString(R.string.mouse_warp_override),
-            options = mouseWarpOptions,
-            selectedIndex = mouseWarpOverridePosition,
-            onSelected = onMouseWarpOverrideChange,
-        )
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.directinput))
+            DropdownField(
+                label = context.getString(R.string.mouse_warp_override),
+                options = mouseWarpOptions,
+                selectedIndex = mouseWarpOverridePosition,
+                onSelected = onMouseWarpOverrideChange,
+            )
+        }
     }
 }
 
@@ -1329,30 +1327,36 @@ internal fun WinComponentsTab(
         }
     }
 
-    Column {
-        SectionTitle(context.getString(R.string.directx))
-        for (component in directX) {
-            DropdownField(
-                label = component.label,
-                options = options,
-                selectedIndex = component.value,
-                onSelected = { component.value = it },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.directx))
+            for (component in directX) {
+                DropdownField(
+                    label = component.label,
+                    options = options,
+                    selectedIndex = component.value,
+                    onSelected = { component.value = it },
+                )
+            }
         }
 
-        SectionTitle(context.getString(R.string.general))
-        for (component in general) {
-            DropdownField(
-                label = component.label,
-                options = options,
-                selectedIndex = component.value,
-                onSelected = { component.value = it },
-            )
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.general))
+            for (component in general) {
+                DropdownField(
+                    label = component.label,
+                    options = options,
+                    selectedIndex = component.value,
+                    onSelected = { component.value = it },
+                )
+            }
         }
 
-        SectionTitle(context.getString(R.string.runtime_environment))
-        for (state in runtimeStates) {
-            RuntimeEnvComponentRow(state, container, activity, scope, context)
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.runtime_environment))
+            for (state in runtimeStates) {
+                RuntimeEnvComponentRow(state, container, activity, scope, context)
+            }
         }
     }
 }
@@ -1403,14 +1407,19 @@ private fun RuntimeEnvComponentRow(
 @Composable
 internal fun EnvVarsTab(envVarsView: EnvVarsView) {
     val context = LocalContext.current
-    Column {
-        AndroidViewWrap(envVarsView)
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { AddEnvVarDialog(context, envVarsView).show() },
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            Text(context.getString(R.string.add))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WinlatorCard {
+            AndroidViewWrap(envVarsView)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                WinlatorOutlinedButton(
+                    text = context.getString(R.string.add),
+                    onClick = { AddEnvVarDialog(context, envVarsView).show() },
+                )
+            }
         }
     }
 }
@@ -1426,37 +1435,42 @@ private fun DrivesTab(
 ) {
     val context = LocalContext.current
 
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-        ) {
-            Text(context.getString(R.string.letter), Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(context.getString(R.string.target_path), Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        if (drives.isEmpty()) {
-            Text(
-                context.getString(R.string.no_items_to_display),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WinlatorCard {
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+                    .padding(horizontal = 4.dp),
+            ) {
+                Text(context.getString(R.string.letter), Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(context.getString(R.string.target_path), Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-        for (drive in drives) {
-            DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
-        }
+            if (drives.isEmpty()) {
+                Text(
+                    context.getString(R.string.no_items_to_display),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = onAddDrive,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            Text(context.getString(R.string.add))
+            for (drive in drives) {
+                DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                WinlatorOutlinedButton(
+                    text = context.getString(R.string.add),
+                    onClick = onAddDrive,
+                )
+            }
         }
     }
 }
@@ -1484,17 +1498,18 @@ private fun DriveRow(
             modifier = Modifier.width(100.dp),
         )
 
-        OutlinedTextField(
+        WinlatorTextField(
             value = drive.path,
             onValueChange = { drive.path = it },
             modifier = Modifier.weight(1f),
-            singleLine = true,
         )
 
         Box {
-            IconButton(onClick = { searchExpanded = true }) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            WinlatorActionIconButton(
+                icon = Icons.Filled.Search,
+                contentDescription = null,
+                onClick = { searchExpanded = true },
+            )
             DropdownMenu(expanded = searchExpanded, onDismissRequest = { searchExpanded = false }) {
                 DropdownMenuItem(
                     text = { Text(context.getString(R.string.common_ui_select_folder)) },
@@ -1529,9 +1544,7 @@ private fun DriveRow(
             }
         }
 
-        IconButton(onClick = { onRemove(drive) }) {
-            Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-        }
+        WinlatorActionIconButton(R.drawable.icon_remove, onClick = { onRemove(drive) })
     }
 }
 
@@ -1552,47 +1565,40 @@ private fun AdvancedTab(
 ) {
     val context = LocalContext.current
 
-    Column {
-        SectionTitle(context.getString(R.string.box64))
-        DropdownField(
-            label = context.getString(R.string.box64_preset),
-            options = box64Presets,
-            selectedIndex = box64PresetPosition,
-            onSelected = onBox64PresetChange,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.box64))
+            DropdownField(
+                label = context.getString(R.string.box64_preset),
+                options = box64Presets,
+                selectedIndex = box64PresetPosition,
+                onSelected = onBox64PresetChange,
+            )
+        }
 
-        SectionTitle(context.getString(R.string.system))
-        DropdownField(
-            label = context.getString(R.string.startup_selection),
-            options = startupSelectionOptions,
-            selectedIndex = startupSelectionPosition,
-            onSelected = onStartupSelectionChange,
-        )
-        DropdownField(
-            label = context.getString(R.string.windows_version),
-            options = winVersions,
-            selectedIndex = winVersionPosition,
-            onSelected = onWinVersionChange,
-            enabled = winVersionEnabled,
-        )
+        WinlatorCard {
+            WinlatorGroupTitle(context.getString(R.string.system))
+            DropdownField(
+                label = context.getString(R.string.startup_selection),
+                options = startupSelectionOptions,
+                selectedIndex = startupSelectionPosition,
+                onSelected = onStartupSelectionChange,
+            )
+            DropdownField(
+                label = context.getString(R.string.windows_version),
+                options = winVersions,
+                selectedIndex = winVersionPosition,
+                onSelected = onWinVersionChange,
+                enabled = winVersionEnabled,
+            )
 
-        FieldLabel(context.getString(R.string.processor_affinity))
-        AndroidViewWrap(cpuListView)
+            FieldLabel(context.getString(R.string.processor_affinity))
+            AndroidViewWrap(cpuListView)
 
-        FieldLabel(context.getString(R.string.processor_affinity_32_bit_apps))
-        AndroidViewWrap(cpuListViewWoW64)
+            FieldLabel(context.getString(R.string.processor_affinity_32_bit_apps))
+            AndroidViewWrap(cpuListViewWoW64)
+        }
     }
-}
-
-@Composable
-internal fun SectionTitle(text: String) {
-    Text(
-        text,
-        Modifier.padding(top = 16.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-    )
 }
 
 @Composable

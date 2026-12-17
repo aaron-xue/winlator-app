@@ -25,13 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,14 +48,19 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.winlator.core.MmkvPreferences
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.TextPromptDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.Network
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.InputControlsView
 import kotlinx.coroutines.launch
@@ -151,22 +153,22 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
 
     private fun addProfile() {
         val context = requireContext()
-        ContentDialog.prompt(context, R.string.profile_name, null) { name ->
+        TextPromptDialog(requireView(), context.getString(R.string.profile_name), null) { name ->
             currentProfile = manager.createProfile(name)
             profiles = manager.getProfiles()
             controllers = loadControllers()
-        }
+        }.show()
     }
 
     private fun editProfile() {
         val context = requireContext()
         val profile = currentProfile
         if (profile != null) {
-            ContentDialog.prompt(context, R.string.profile_name, profile.name) { name ->
+            TextPromptDialog(requireView(), context.getString(R.string.profile_name), profile.name) { name ->
                 profile.name = name
                 profile.save()
                 profiles = manager.getProfiles()
-            }
+            }.show()
         }
         else AppUtils.showToast(context, R.string.no_profile_selected)
     }
@@ -413,12 +415,11 @@ private fun InputControlsScreen(
             Row(Modifier.fillMaxWidth()) {
                 var importMenuExpanded by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
-                    OutlinedButton(
+                    WinlatorOutlinedButton(
+                        text = stringResource(R.string.import_profile),
                         onClick = { importMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.import_profile))
-                    }
+                    )
                     DropdownMenu(
                         expanded = importMenuExpanded,
                         onDismissRequest = { importMenuExpanded = false },
@@ -435,24 +436,24 @@ private fun InputControlsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(
+                Spacer(Modifier.width(WinlatorDimens.InlineSpacing))
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.export_profile),
                     onClick = onExportProfile,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.export_profile))
-                }
+                )
             }
 
             Spacer(Modifier.height(8.dp))
 
-            Button(
-                onClick = onOpenControlsEditor,
-                modifier = Modifier
-                    .width(240.dp)
-                    .align(Alignment.CenterHorizontally),
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.controls_editor))
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.controls_editor),
+                    onClick = onOpenControlsEditor,
+                )
             }
         }
 
@@ -542,23 +543,21 @@ private fun ProfileRow(
             }
         }
 
-        ActionIconButton(R.drawable.icon_add, onAddProfile)
-        ActionIconButton(R.drawable.icon_edit, onEditProfile)
-        ActionIconButton(R.drawable.icon_duplicate, onDuplicateProfile)
-        ActionIconButton(R.drawable.icon_remove, onRemoveProfile)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionIconButton(R.drawable.icon_add, onAddProfile)
+            ActionIconButton(R.drawable.icon_edit, onEditProfile)
+            ActionIconButton(R.drawable.icon_duplicate, onDuplicateProfile)
+            ActionIconButton(R.drawable.icon_remove, onRemoveProfile)
+        }
     }
 }
 
 @Composable
 private fun ActionIconButton(iconRes: Int, onClick: () -> Unit) {
-    Icon(
-        painter = painterResource(iconRes),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .size(40.dp, 36.dp)
-            .clickable(onClick = onClick),
-    )
+    WinlatorActionIconButton(iconRes = iconRes, onClick = onClick)
 }
 
 @Composable
@@ -568,23 +567,12 @@ private fun CheckBoxRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
+    WinlatorCheckBoxRow(
+        text = text,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+    )
 }
 
 @Composable

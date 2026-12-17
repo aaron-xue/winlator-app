@@ -9,7 +9,6 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,10 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +48,9 @@ import com.winlator.core.DropdownSelector
 import com.winlator.core.FieldLabel
 import com.winlator.core.GeneralComponents
 import com.winlator.core.MmkvPreferences
+import com.winlator.ui.WinlatorActionIconButton
+import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.theme.WinlatorTheme
 
 abstract class ComposeConfigDialog(
@@ -62,6 +60,12 @@ abstract class ComposeConfigDialog(
     private var dialog: Dialog? = null
 
     protected val context: Context get() = anchor.context
+
+    var onConfirmCallback: (() -> Unit)? = null
+
+    protected open val scrollableContent: Boolean get() = true
+
+    protected open val showConfirmButton: Boolean get() = true
 
     protected abstract fun onConfirm()
 
@@ -99,8 +103,11 @@ abstract class ComposeConfigDialog(
                     onClose = { d.dismiss() },
                     onConfirm = {
                         onConfirm()
+                        onConfirmCallback?.invoke()
                         d.dismiss()
                     },
+                    scrollableContent = scrollableContent,
+                    showConfirmButton = showConfirmButton,
                 ) {
                     DialogContent()
                 }
@@ -122,6 +129,8 @@ private fun ConfigDialogScaffold(
     title: String,
     onClose: () -> Unit,
     onConfirm: () -> Unit,
+    scrollableContent: Boolean,
+    showConfirmButton: Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -134,33 +143,54 @@ private fun ConfigDialogScaffold(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                    .padding(top = 8.dp, start = 12.dp, end = 12.dp)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = context.getString(R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
-                }
+                WinlatorActionIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = context.getString(R.string.cancel),
+                    onClick = onClose,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
                 Text(
                     title,
-                    Modifier.weight(1f),
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Button(onClick = onConfirm) {
-                    Text(context.getString(R.string.ok))
+                if (showConfirmButton) {
+                    WinlatorFilledButton(
+                        text = context.getString(R.string.ok),
+                        onClick = onConfirm,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                 }
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-            ) {
-                content()
-                Spacer(Modifier.height(24.dp))
+            if (scrollableContent) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                ) {
+                    content()
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+            else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -172,15 +202,12 @@ internal fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-    }
+    WinlatorCheckBoxRow(
+        text = label,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        rowClickable = true,
+    )
 }
 
 @Composable

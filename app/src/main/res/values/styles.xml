@@ -22,6 +22,7 @@
     </style>
     <style name="AppThemeLight" parent="@style/AppThemeBase">
         <item name="colorAccent">#0288d1</item>
+        <item name="colorSwitchAccent">#0288d1</item>
         <item name="colorPrimary">#607d8b</item>
         <item name="colorPrimaryDark">#455a64</item>
         <item name="colorControlNormal">#e0e0e0</item>
@@ -40,6 +41,7 @@
     </style>
     <style name="AppThemeDark" parent="@style/AppThemeBase">
         <item name="colorAccent">#0288d1</item>
+        <item name="colorSwitchAccent">#1a9fff</item>
         <item name="colorPrimary">#505963</item>
         <item name="colorPrimaryDark">#3f474f</item>
         <item name="colorControlNormal">#616161</item>
@@ -68,10 +70,10 @@
     </style>
     <style name="ComboBox">
         <item name="android:layout_width">192dp</item>
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:gravity">left|center_vertical</item>
         <item name="android:paddingLeft">12dp</item>
@@ -86,10 +88,10 @@
     </style>
     <style name="MultiSelectionComboBox">
         <item name="android:layout_width">192dp</item>
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:gravity">left|center_vertical</item>
         <item name="android:paddingLeft">12dp</item>
@@ -120,7 +122,7 @@
     </style>
     <style name="EditText">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:textSize">16sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:textColorHint">?attr/colorSecondaryText</item>
@@ -158,10 +160,10 @@
     </style>
     <style name="BaseButton">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_height">36dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:lines">1</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingLeft">24dp</item>
@@ -177,8 +179,8 @@
         <item name="android:textColor">#ffffff</item>
     </style>
     <style name="BaseImageButton">
-        <item name="android:layout_width">42dp</item>
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:gravity">center</item>

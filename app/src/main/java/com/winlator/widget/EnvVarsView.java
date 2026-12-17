@@ -14,9 +14,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.widget.ToggleButton;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.SwitchCompat;
 
 import com.winlator.R;
 import com.winlator.core.AppUtils;
@@ -122,10 +122,10 @@ public class EnvVarsView extends FrameLayout {
 
         switch (type) {
             case "CHECKBOX":
-                final ToggleButton toggleButton = itemView.findViewById(R.id.ToggleButton);
-                toggleButton.setVisibility(VISIBLE);
-                toggleButton.setChecked(value.equals("1") || value.equals("true"));
-                getValueCallback = () -> toggleButton.isChecked() ? knownEnvVar[3] : knownEnvVar[2];
+                final SwitchCompat switchView = itemView.findViewById(R.id.Switch);
+                switchView.setVisibility(VISIBLE);
+                switchView.setChecked(value.equals("1") || value.equals("true"));
+                getValueCallback = () -> switchView.isChecked() ? knownEnvVar[3] : knownEnvVar[2];
                 break;
             case "SELECT":
                 String[] items = Arrays.copyOfRange(knownEnvVar, 2, knownEnvVar.length);

@@ -9,6 +9,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,15 +33,10 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,11 +46,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -84,7 +81,6 @@ import com.winlator.core.FieldLabel
 import com.winlator.core.FileUtils
 import com.winlator.core.HorizontalSectionMenu
 import com.winlator.core.KeyValueSet
-import com.winlator.core.SectionTitle
 import com.winlator.core.Sidebar
 import com.winlator.core.StringUtils
 import com.winlator.core.WinComponentState
@@ -92,6 +88,13 @@ import com.winlator.core.WinComponentsTab
 import com.winlator.core.WineUtils
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.ui.WinlatorActionIconButton
+import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.WinlatorOutlinedButton
+import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.EnvVarsView
 import com.winlator.win32.MSLink
@@ -417,23 +420,30 @@ class ShortcutSettingsDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                        .padding(top = 8.dp, start = 12.dp, end = 12.dp)
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = context.getString(R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
-                    }
+                    WinlatorActionIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = context.getString(R.string.cancel),
+                        onClick = onClose,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                     Text(
                         shortcut.name,
-                        Modifier.weight(1f),
+                        Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Button(onClick = { onConfirm() }) {
-                        Text(context.getString(R.string.ok))
-                    }
+                    WinlatorFilledButton(
+                        text = context.getString(R.string.ok),
+                        onClick = { onConfirm() },
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
@@ -448,239 +458,254 @@ class ShortcutSettingsDialog(
                     Box(
                         contentModifier
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp)
+                            .padding(16.dp)
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (selectedSection) {
                                 0 -> {
-                                    FieldLabel(context.getString(R.string.name))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        OutlinedTextField(
-                                            value = name,
-                                            onValueChange = { name = it },
-                                            modifier = Modifier.weight(1f),
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                                        )
-                                        Box {
-                                            var nameMenuExpanded by remember { mutableStateOf(false) }
-                                            var nameMenuOptions by remember { mutableStateOf<List<String>?>(null) }
-                                            IconButton(onClick = {
-                                                if (nameMenuOptions == null) nameMenuOptions = loadNameMenuOptions(context)
-                                                if (!nameMenuOptions.isNullOrEmpty()) nameMenuExpanded = true
-                                            }) {
-                                                Icon(painterResource(R.drawable.icon_menu), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.general))
+                                        FieldLabel(context.getString(R.string.name))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            OutlinedTextField(
+                                                value = name,
+                                                onValueChange = { name = it },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                            )
+                                            Box {
+                                                var nameMenuExpanded by remember { mutableStateOf(false) }
+                                                var nameMenuOptions by remember { mutableStateOf<List<String>?>(null) }
+                                                WinlatorActionIconButton(
+                                                    iconRes = R.drawable.icon_menu,
+                                                    onClick = {
+                                                        if (nameMenuOptions == null) nameMenuOptions = loadNameMenuOptions(context)
+                                                        if (!nameMenuOptions.isNullOrEmpty()) nameMenuExpanded = true
+                                                    },
+                                                )
+                                                val options = nameMenuOptions
+                                                if (options != null) {
+                                                    DropdownMenu(expanded = nameMenuExpanded, onDismissRequest = { nameMenuExpanded = false }) {
+                                                        options.forEach { option ->
+                                                            DropdownMenuItem(
+                                                                text = { Text(option) },
+                                                                onClick = {
+                                                                    name = option
+                                                                    nameMenuExpanded = false
+                                                                },
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
-                                            val options = nameMenuOptions
-                                            if (options != null) {
-                                                DropdownMenu(expanded = nameMenuExpanded, onDismissRequest = { nameMenuExpanded = false }) {
-                                                    options.forEach { option ->
+                                        }
+
+                                        FieldLabel(context.getString(R.string.screen_size))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DropdownSelector(
+                                                options = screenSizeOptions,
+                                                selectedIndex = screenSizePosition,
+                                                onSelected = { screenSizePosition = it },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (screenSizePosition == 0) {
+                                                OutlinedTextField(
+                                                    value = customWidth,
+                                                    onValueChange = { customWidth = it },
+                                                    modifier = Modifier.width(78.dp),
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    placeholder = { Text(context.getString(R.string.width)) },
+                                                )
+                                                Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
+                                                OutlinedTextField(
+                                                    value = customHeight,
+                                                    onValueChange = { customHeight = it },
+                                                    modifier = Modifier.width(78.dp),
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    placeholder = { Text(context.getString(R.string.height)) },
+                                                )
+                                            }
+                                        }
+
+                                        FieldLabel(context.getString(R.string.graphics_driver))
+                                        AndroidViewWrap(graphicsDriverContainer)
+
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
+                                            WinlatorActionIconButton(
+                                                icon = Icons.Filled.Settings,
+                                                contentDescription = null,
+                                                onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
+                                            )
+                                        }
+                                        AndroidViewWrap(dxWrapperContainer)
+
+                                        FieldLabel(context.getString(R.string.audio_driver))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DropdownSelector(
+                                                options = audioDriverOptions,
+                                                selectedIndex = audioDriverPosition,
+                                                onSelected = { audioDriverPosition = it },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            WinlatorActionIconButton(
+                                                icon = Icons.Filled.Settings,
+                                                contentDescription = null,
+                                                onClick = { AudioDriverConfigDialog(audioDriverConfigAnchor).show() },
+                                            )
+                                        }
+                                    }
+
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.performance))
+                                        DropdownField(
+                                            label = context.getString(R.string.fps_limit),
+                                            options = fpsLimitOptions,
+                                            selectedIndex = fpsLimitPosition,
+                                            onSelected = { fpsLimitPosition = it },
+                                        )
+
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                context.getString(R.string.frame_generation),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            WinlatorSwitch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
+                                        }
+
+                                        DropdownField(
+                                            label = context.getString(R.string.frame_generation_multiplier),
+                                            options = frameGenMultiplierOptions.map { "${it}x" },
+                                            selectedIndex = frameGenerationMultiplierPosition,
+                                            onSelected = { frameGenerationMultiplierPosition = it },
+                                            enabled = frameGenerationEnabled,
+                                        )
+
+                                        DropdownField(
+                                            label = context.getString(R.string.frame_generation_flow_scale),
+                                            options = frameGenFlowScaleOptions.map {
+                                                when {
+                                                    it <= 25 -> context.getString(R.string.frame_generation_flow_low)
+                                                    it <= 50 -> context.getString(R.string.frame_generation_flow_medium)
+                                                    it <= 75 -> context.getString(R.string.frame_generation_flow_high)
+                                                    else -> context.getString(R.string.frame_generation_flow_ultra)
+                                                }
+                                            },
+                                            selectedIndex = frameGenerationFlowScalePosition,
+                                            onSelected = { frameGenerationFlowScalePosition = it },
+                                            enabled = frameGenerationEnabled,
+                                        )
+                                    }
+                                }
+                                1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
+                                2 -> EnvVarsTab(envVarsView)
+                                3 -> {
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.box64))
+                                        DropdownField(
+                                            label = context.getString(R.string.box64_preset),
+                                            options = box64Presets.map { it.name },
+                                            selectedIndex = box64PresetPosition,
+                                            onSelected = { box64PresetPosition = it },
+                                        )
+                                    }
+
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.input_controls))
+                                        DropdownField(
+                                            label = context.getString(R.string.profile),
+                                            options = controlsProfileOptions,
+                                            selectedIndex = controlsProfilePosition,
+                                            onSelected = { controlsProfilePosition = it },
+                                        )
+                                        DropdownField(
+                                            label = context.getString(R.string.directinput_mapper_type),
+                                            options = dinputMapperTypeOptions,
+                                            selectedIndex = dinputMapperTypePosition,
+                                            onSelected = { dinputMapperTypePosition = it },
+                                        )
+                                        WinlatorCheckBoxRow(
+                                            text = context.getString(R.string.move_cursor_to_touchpoint),
+                                            checked = moveCursorToTouchpoint,
+                                            onCheckedChange = { moveCursorToTouchpoint = it },
+                                            rowClickable = true,
+                                        )
+                                    }
+
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.system))
+                                        FieldLabel(context.getString(R.string.exec_arguments))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            OutlinedTextField(
+                                                value = execArgs,
+                                                onValueChange = { execArgs = it },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                            )
+                                            Box {
+                                                var extraArgsMenuExpanded by remember { mutableStateOf(false) }
+                                                WinlatorActionIconButton(
+                                                    iconRes = R.drawable.icon_menu,
+                                                    onClick = { extraArgsMenuExpanded = true },
+                                                )
+                                                DropdownMenu(expanded = extraArgsMenuExpanded, onDismissRequest = { extraArgsMenuExpanded = false }) {
+                                                    extraArgsMenuOptions.forEach { value ->
                                                         DropdownMenuItem(
-                                                            text = { Text(option) },
+                                                            text = { Text(value) },
                                                             onClick = {
-                                                                name = option
-                                                                nameMenuExpanded = false
+                                                                if (!execArgs.contains(value)) {
+                                                                    execArgs = if (execArgs.isNotEmpty()) "$execArgs $value" else value
+                                                                }
+                                                                extraArgsMenuExpanded = false
                                                             },
                                                         )
                                                     }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    FieldLabel(context.getString(R.string.screen_size))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DropdownSelector(
-                                            options = screenSizeOptions,
-                                            selectedIndex = screenSizePosition,
-                                            onSelected = { screenSizePosition = it },
-                                            modifier = Modifier.weight(1f),
+                                        WinlatorCheckBoxRow(
+                                            text = context.getString(R.string.force_fullscreen),
+                                            checked = forceFullscreen,
+                                            onCheckedChange = { forceFullscreen = it },
+                                            rowClickable = true,
                                         )
-                                        if (screenSizePosition == 0) {
-                                            OutlinedTextField(
-                                                value = customWidth,
-                                                onValueChange = { customWidth = it },
-                                                modifier = Modifier.width(78.dp),
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                placeholder = { Text(context.getString(R.string.width)) },
-                                            )
-                                            Text("x", Modifier.align(Alignment.CenterVertically), fontWeight = FontWeight.Bold)
-                                            OutlinedTextField(
-                                                value = customHeight,
-                                                onValueChange = { customHeight = it },
-                                                modifier = Modifier.width(78.dp),
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                placeholder = { Text(context.getString(R.string.height)) },
-                                            )
-                                        }
-                                    }
-
-                                    FieldLabel(context.getString(R.string.graphics_driver))
-                                    AndroidViewWrap(graphicsDriverContainer)
-
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
-                                        IconButton(onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) }) {
-                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    AndroidViewWrap(dxWrapperContainer)
-
-                                    FieldLabel(context.getString(R.string.audio_driver))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DropdownSelector(
-                                            options = audioDriverOptions,
-                                            selectedIndex = audioDriverPosition,
-                                            onSelected = { audioDriverPosition = it },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        IconButton(onClick = { AudioDriverConfigDialog(audioDriverConfigAnchor).show() }) {
-                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-
-                                    DropdownField(
-                                        label = context.getString(R.string.fps_limit),
-                                        options = fpsLimitOptions,
-                                        selectedIndex = fpsLimitPosition,
-                                        onSelected = { fpsLimitPosition = it },
-                                    )
-
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 16.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            context.getString(R.string.frame_generation),
-                                            Modifier.weight(1f),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Switch(checked = frameGenerationEnabled, onCheckedChange = { frameGenerationEnabled = it })
-                                    }
-
-                                    DropdownField(
-                                        label = context.getString(R.string.frame_generation_multiplier),
-                                        options = frameGenMultiplierOptions.map { "${it}x" },
-                                        selectedIndex = frameGenerationMultiplierPosition,
-                                        onSelected = { frameGenerationMultiplierPosition = it },
-                                        enabled = frameGenerationEnabled,
-                                    )
-
-                                    DropdownField(
-                                        label = context.getString(R.string.frame_generation_flow_scale),
-                                        options = frameGenFlowScaleOptions.map {
-                                            when {
-                                                it <= 25 -> context.getString(R.string.frame_generation_flow_low)
-                                                it <= 50 -> context.getString(R.string.frame_generation_flow_medium)
-                                                it <= 75 -> context.getString(R.string.frame_generation_flow_high)
-                                                else -> context.getString(R.string.frame_generation_flow_ultra)
-                                            }
-                                        },
-                                        selectedIndex = frameGenerationFlowScalePosition,
-                                        onSelected = { frameGenerationFlowScalePosition = it },
-                                        enabled = frameGenerationEnabled,
-                                    )
-                                }
-                                1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
-                                2 -> EnvVarsTab(envVarsView)
-                                3 -> {
-                                    SectionTitle(context.getString(R.string.box64))
-                                    DropdownField(
-                                        label = context.getString(R.string.box64_preset),
-                                        options = box64Presets.map { it.name },
-                                        selectedIndex = box64PresetPosition,
-                                        onSelected = { box64PresetPosition = it },
-                                    )
-
-                                    SectionTitle(context.getString(R.string.input_controls))
-                                    DropdownField(
-                                        label = context.getString(R.string.profile),
-                                        options = controlsProfileOptions,
-                                        selectedIndex = controlsProfilePosition,
-                                        onSelected = { controlsProfilePosition = it },
-                                    )
-                                    DropdownField(
-                                        label = context.getString(R.string.directinput_mapper_type),
-                                        options = dinputMapperTypeOptions,
-                                        selectedIndex = dinputMapperTypePosition,
-                                        onSelected = { dinputMapperTypePosition = it },
-                                    )
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable { moveCursorToTouchpoint = !moveCursorToTouchpoint },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Checkbox(checked = moveCursorToTouchpoint, onCheckedChange = { moveCursorToTouchpoint = it })
-                                        Text(context.getString(R.string.move_cursor_to_touchpoint), style = MaterialTheme.typography.bodyMedium)
-                                    }
-
-                                    SectionTitle(context.getString(R.string.system))
-                                    FieldLabel(context.getString(R.string.exec_arguments))
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        OutlinedTextField(
-                                            value = execArgs,
-                                            onValueChange = { execArgs = it },
-                                            modifier = Modifier.weight(1f),
-                                            singleLine = true,
-                                        )
-                                        Box {
-                                            var extraArgsMenuExpanded by remember { mutableStateOf(false) }
-                                            IconButton(onClick = { extraArgsMenuExpanded = true }) {
-                                                Icon(painterResource(R.drawable.icon_menu), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            DropdownMenu(expanded = extraArgsMenuExpanded, onDismissRequest = { extraArgsMenuExpanded = false }) {
-                                                extraArgsMenuOptions.forEach { value ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(value) },
-                                                        onClick = {
-                                                            if (!execArgs.contains(value)) {
-                                                                execArgs = if (execArgs.isNotEmpty()) "$execArgs $value" else value
-                                                            }
-                                                            extraArgsMenuExpanded = false
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable { forceFullscreen = !forceFullscreen },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Checkbox(checked = forceFullscreen, onCheckedChange = { forceFullscreen = it })
-                                        Text(context.getString(R.string.force_fullscreen), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
 
-                            Spacer(Modifier.height(24.dp))
                         }
                     }
                 }
