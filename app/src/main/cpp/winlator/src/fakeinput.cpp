@@ -925,6 +925,12 @@ EXPORT int open(const char *pathname, int flags, ...) {
   return fd;
 }
 
+// glibc aarch64 exposes open64 as a versioned symbol (open64@GLIBC_2.17);
+// alias it so the version script can bind both open@GLIBC_2.17 and
+// open64@GLIBC_2.17 to the same hook implementation.
+EXPORT int open64(const char *pathname, int flags, ...)
+    __attribute__((alias("open")));
+
 EXPORT int openat(int dirfd, const char *pathname, int flags, ...) {
   va_list va;
   mode_t mode;
@@ -1124,6 +1130,14 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
 
   return my_scandir(dirp, namelist, filter, compar);
 }
+
+// scandir64 is a distinct versioned symbol (scandir64@GLIBC_2.17) on glibc
+// aarch64 but shares the same signature; alias it to the scandir hook.
+EXPORT int scandir64(const char *dirp, struct dirent ***namelist,
+                     int (*filter)(const struct dirent *),
+                     int (*compar)(const struct dirent **,
+                                   const struct dirent **))
+    __attribute__((alias("scandir")));
 
 EXPORT int inotify_add_watch(int fd, const char *pathname, uint32_t mask) {
   static auto my_inotify_add_watch = reinterpret_cast<decltype(&::inotify_add_watch)>(dlsym(RTLD_NEXT, "inotify_add_watch"));
