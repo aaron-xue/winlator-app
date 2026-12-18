@@ -1041,6 +1041,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(this::startInstallStatusTimer);
         }
 
+        winHandler.gamepadHandler.setFakeInputPath(rootPath+"/dev/input");
         winHandler.start();
         envVars.clear();
         frameGenDriverName = graphicsDriverConfig[0].get("adrenotoolsDriver");

@@ -189,6 +189,20 @@ abstract class FetchRootfsTask extends DefaultTask {
         return -1
     }
 
+    static long parseContentRangeStart(java.net.HttpURLConnection connection) {
+        String contentRange = connection.getHeaderField("Content-Range")
+        if (contentRange == null) return -1
+        int space = contentRange.indexOf(' ')
+        int dash = contentRange.indexOf('-')
+        if (space < 0 || dash <= space) return -1
+        try {
+            return Long.parseLong(contentRange.substring(space + 1, dash).trim())
+        }
+        catch (NumberFormatException ignored) {
+            return -1
+        }
+    }
+
     static long probeTotalSize(String url, javax.net.ssl.SSLContext sslContext) {
         java.net.HttpURLConnection connection = openConnection(url, sslContext)
         connection.setRequestProperty("Range", "bytes=0-0")
@@ -352,6 +366,7 @@ abstract class FetchRootfsTask extends DefaultTask {
                 if (downloaded != lastLogged) {
                     lastLogged = downloaded
                     int percent = (int) (downloaded * 100 / total)
+                    if (percent > 100) percent = 100
                     logger.lifecycle("Downloading rootfs.tzst: ${percent}% (${formatSize(downloaded)} / ${formatSize(total)})")
                 }
             }
@@ -424,11 +439,21 @@ abstract class FetchRootfsTask extends DefaultTask {
                     throw new IOException("Unexpected response ${code} from ${url}")
                 }
 
+                long rangeStart = parseContentRangeStart(connection)
+                if (rangeStart >= 0 && rangeStart != resumeStart) {
+                    throw new IOException("Range mismatch from ${url}: requested start ${resumeStart}, got ${rangeStart}")
+                }
+
+                long remaining = expected - offset
                 connection.getInputStream().withStream { input ->
                     new FileOutputStream(segFile, true).withStream { output ->
                         byte[] buffer = new byte[1 << 16]
-                        int read
-                        while ((read = input.read(buffer)) >= 0) output.write(buffer, 0, read)
+                        while (remaining > 0) {
+                            int read = input.read(buffer, 0, (int) Math.min((long) buffer.length, remaining))
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            remaining -= read
+                        }
                     }
                 }
 
@@ -482,6 +507,11 @@ abstract class FetchRootfsTask extends DefaultTask {
         long contentLength
         if (code == 206) {
             append = true
+            long rangeStart = parseContentRangeStart(connection)
+            if (existing > 0 && rangeStart >= 0 && rangeStart != existing) {
+                logger.warn("Range mismatch from ${url}: requested offset ${existing}, got ${rangeStart}")
+                return false
+            }
             contentLength = parseContentRangeTotal(connection)
             if (contentLength < 0) {
                 long cl = connection.getContentLengthLong()
@@ -516,6 +546,7 @@ abstract class FetchRootfsTask extends DefaultTask {
                     total += read
                     if (contentLength > 0) {
                         int percent = (int) (total * 100 / contentLength)
+                        if (percent > 100) percent = 100
                         if (percent - lastReported >= 5) {
                             lastReported = percent
                             logger.lifecycle("Downloading rootfs.tzst: ${percent}% (${formatSize(total)} / ${formatSize(contentLength)})")

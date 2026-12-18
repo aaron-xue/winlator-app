@@ -202,9 +202,41 @@ static void controller_fork_child() {
 
 namespace Logger {
 int log_enabled;
+static FILE *log_file = nullptr;
+static bool log_file_ready = false;
+
+// stderr 在 Winlator 里会被 ProcessHelper 重定向到 /dev/null（非 debug 模式），
+// box64 的 trace 文件（BOX64_TRACE_FILE）在 box64 main 之后才用 "w" 打开，
+// 会截断构造函数阶段写入的内容。因此这里把日志追加写入一个独立文件
+// （FAKE_EVDEV_LOG_FILE，支持 %pid 占位），用于确认宿主侧 glibc loader
+// 是否真正加载了本 shim，以及 guest 侧各 hook 是否被触发。
+static void open_log_file() {
+  if (log_file_ready)
+    return;
+  log_file_ready = true;
+
+  const char *path = getenv("FAKE_EVDEV_LOG_FILE");
+  if (!path || !*path)
+    return;
+
+  std::string resolved;
+  const char *pct = strstr(path, "%pid");
+  if (pct) {
+    resolved.assign(path, pct - path);
+    resolved += std::to_string(getpid());
+    resolved += (pct + 4);
+  } else {
+    resolved = path;
+  }
+
+  log_file = fopen(resolved.c_str(), "a");
+  if (log_file)
+    setvbuf(log_file, nullptr, _IONBF, 0);
+}
 
 void init() {
   log_enabled = getenv("FAKE_EVDEV_LOG") && atoi(getenv("FAKE_EVDEV_LOG"));
+  open_log_file();
 }
 
 void log(const char *message, ...) {
@@ -217,6 +249,13 @@ void log(const char *message, ...) {
   va_end(args);
 
   std::cerr.flush();
+
+  if (log_file) {
+    va_list args2;
+    va_start(args2, message);
+    vfprintf(log_file, message, args2);
+    va_end(args2);
+  }
 }
 } // namespace Logger
 
