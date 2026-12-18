@@ -44,7 +44,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#define EXPORT __attribute__((visibility("default"))) extern "C"
+#define EXPORT extern "C" __attribute__((visibility("default")))
 
 // bionic declares the ioctl request as int, glibc as unsigned long.
 #ifdef __GLIBC__
@@ -1132,12 +1132,28 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
 }
 
 // scandir64 is a distinct versioned symbol (scandir64@GLIBC_2.17) on glibc
-// aarch64 but shares the same signature; alias it to the scandir hook.
-EXPORT int scandir64(const char *dirp, struct dirent ***namelist,
-                     int (*filter)(const struct dirent *),
-                     int (*compar)(const struct dirent **,
-                                   const struct dirent **))
-    __attribute__((alias("scandir")));
+// aarch64. glibc declares it with struct dirent64 (layout-identical to
+// struct dirent on LP64), so match that signature. It cannot be a plain
+// alias of scandir because the C++ parameter types differ.
+EXPORT int scandir64(const char *dirp, struct dirent64 ***namelist,
+                     int (*filter)(const struct dirent64 *),
+                     int (*compar)(const struct dirent64 **,
+                                   const struct dirent64 **)) {
+  static auto my_scandir64 =
+      reinterpret_cast<decltype(&::scandir64)>(dlsym(RTLD_NEXT, "scandir64"));
+
+  if (dirp) {
+    if (!strcmp(dirp, "/dev/input")) {
+      Logger::log("[fakeinput] scandir64(/dev/input) -> %s\n",
+                  hook_dir ? hook_dir : "(null)");
+      dirp = hook_dir;
+    } else if (udev_data_dir && !strcmp(dirp, "/run/udev/data")) {
+      dirp = udev_data_dir;
+    }
+  }
+
+  return my_scandir64(dirp, namelist, filter, compar);
+}
 
 EXPORT int inotify_add_watch(int fd, const char *pathname, uint32_t mask) {
   static auto my_inotify_add_watch = reinterpret_cast<decltype(&::inotify_add_watch)>(dlsym(RTLD_NEXT, "inotify_add_watch"));
