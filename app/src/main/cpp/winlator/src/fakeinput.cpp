@@ -235,6 +235,11 @@ __attribute__((constructor)) static void library_init() {
                  controller_fork_child);
 
   Logger::init();
+  Logger::log("[fakeinput] loaded hook_dir=%s rings=%s\n",
+              hook_dir ? hook_dir : "(null)",
+              getenv("FAKE_EVDEV_MEMFD_PATHS")
+                  ? getenv("FAKE_EVDEV_MEMFD_PATHS")
+                  : "(null)");
   export_sdl_mappings();
 }
 
@@ -836,6 +841,9 @@ EXPORT int open(const char *pathname, int flags, ...) {
   char *fake_path = nullptr;
   const char *event = nullptr;
   if (pathname) {
+    if (is_fake_input_node_path(pathname) || !strcmp(pathname, "/dev/input")) {
+      Logger::log("[fakeinput] open(%s)\n", pathname);
+    }
     if (is_fake_input_node_path(pathname)) {
       event = get_event(pathname);
       fake_path = from_real_to_fake_path(pathname);
@@ -899,6 +907,9 @@ EXPORT int openat(int dirfd, const char *pathname, int flags, ...) {
   char *fake_path = nullptr;
   const char *event = nullptr;
   if (pathname) {
+    if (is_fake_input_node_path(pathname) || !strcmp(pathname, "/dev/input")) {
+      Logger::log("[fakeinput] openat(%s)\n", pathname);
+    }
     if (is_fake_input_node_path(pathname)) {
       event = get_event(pathname);
       fake_path = from_real_to_fake_path(pathname);
@@ -1064,6 +1075,8 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
 
   if (dirp) {
     if (!strcmp(dirp, "/dev/input")) {
+      Logger::log("[fakeinput] scandir(/dev/input) -> %s\n",
+                  hook_dir ? hook_dir : "(null)");
       dirp = hook_dir;
     } else if (udev_data_dir && !strcmp(dirp, "/run/udev/data")) {
       dirp = udev_data_dir;
