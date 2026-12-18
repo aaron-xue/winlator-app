@@ -279,6 +279,30 @@ __attribute__((constructor)) static void library_init() {
               getenv("FAKE_EVDEV_MEMFD_PATHS")
                   ? getenv("FAKE_EVDEV_MEMFD_PATHS")
                   : "(null)");
+
+  // ---- 定位用：验证本 shim 是否真正插入全局符号作用域 ----
+  // RTLD_DEFAULT 从作用域头部查找，RTLD_NEXT 从本库之后查找。
+  // 若 interposed=1 说明 LD_PRELOAD 插入成功，后续钩子会命中；
+  // 若 interposed=0 说明符号被 libc.so.6 抢占，钩子全部失效。
+  {
+    void *def_open = dlsym(RTLD_DEFAULT, "open");
+    void *nxt_open = dlsym(RTLD_NEXT, "open");
+    void *def_open64 = dlsym(RTLD_DEFAULT, "open64");
+    void *def_scandir = dlsym(RTLD_DEFAULT, "scandir");
+    void *nxt_scandir = dlsym(RTLD_NEXT, "scandir");
+    void *def_scandir64 = dlsym(RTLD_DEFAULT, "scandir64");
+    void *def_ioctl = dlsym(RTLD_DEFAULT, "ioctl");
+    void *nxt_ioctl = dlsym(RTLD_NEXT, "ioctl");
+    Logger::log(
+        "[fakeinput] hook-check open(def=%p next=%p interposed=%d) "
+        "open64(def=%p) scandir(def=%p next=%p interposed=%d) "
+        "scandir64(def=%p) ioctl(def=%p next=%p interposed=%d)\n",
+        def_open, nxt_open, (int)(def_open != nxt_open),
+        def_open64, def_scandir, nxt_scandir,
+        (int)(def_scandir != nxt_scandir), def_scandir64, def_ioctl,
+        nxt_ioctl, (int)(def_ioctl != nxt_ioctl));
+  }
+
   export_sdl_mappings();
 }
 
@@ -877,6 +901,14 @@ EXPORT int open(const char *pathname, int flags, ...) {
 
   static auto my_open = reinterpret_cast<int (*)(const char *, int, ...)>(dlsym(RTLD_NEXT, "open"));
 
+  // ---- 定位用：无条件记录前若干次 open，确认钩子是否被实际调用 ----
+  static int open_probe_total = 0;
+  open_probe_total++;
+  if (open_probe_total <= 30)
+    Logger::log("[fakeinput] probe-open#%d path=%s flags=0x%x\n",
+                open_probe_total, pathname ? pathname : "(null)",
+                (unsigned)flags);
+
   char *fake_path = nullptr;
   const char *event = nullptr;
   if (pathname) {
@@ -1118,6 +1150,8 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
                                  const struct dirent **)) {
   static auto my_scandir = reinterpret_cast<decltype(&::scandir)>(dlsym(RTLD_NEXT, "scandir"));
 
+  Logger::log("[fakeinput] probe-scandir path=%s\n", dirp ? dirp : "(null)");
+
   if (dirp) {
     if (!strcmp(dirp, "/dev/input")) {
       Logger::log("[fakeinput] scandir(/dev/input) -> %s\n",
@@ -1141,6 +1175,8 @@ EXPORT int scandir64(const char *dirp, struct dirent64 ***namelist,
                                    const struct dirent64 **)) {
   static auto my_scandir64 =
       reinterpret_cast<decltype(&::scandir64)>(dlsym(RTLD_NEXT, "scandir64"));
+
+  Logger::log("[fakeinput] probe-scandir64 path=%s\n", dirp ? dirp : "(null)");
 
   if (dirp) {
     if (!strcmp(dirp, "/dev/input")) {
@@ -1219,6 +1255,13 @@ EXPORT int ioctl(int fd, ioctl_request_t op, ...) {
   va_start(va, op);
   argp = va_arg(va, void *);
   va_end(va);
+
+  // ---- 定位用：无条件记录前若干次 ioctl，确认钩子是否被实际调用 ----
+  static int ioctl_probe_total = 0;
+  ioctl_probe_total++;
+  if (ioctl_probe_total <= 50)
+    Logger::log("[fakeinput] probe-ioctl#%d fd=%d op=0x%lx\n",
+                ioctl_probe_total, fd, (unsigned long)op);
 
   // The lock must not be held across the passthrough: binder's transport is a
   // blocking ioctl(BINDER_WRITE_READ), so a parked binder pool thread would own
