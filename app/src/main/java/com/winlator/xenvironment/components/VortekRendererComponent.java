@@ -18,6 +18,7 @@ import com.winlator.xconnector.XInputStream;
 import com.winlator.xenvironment.EnvironmentComponent;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.Window;
+import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
 
 import java.io.IOException;
@@ -131,6 +132,7 @@ public class VortekRendererComponent extends EnvironmentComponent implements Con
             synchronized (drawable.renderLock) {
                 drawable.forceUpdate();
             }
+            xServer.windowManager.triggerOnFramePresented(window, WindowManager.FrameSource.PRESENT, 0);
         }
     }
 
