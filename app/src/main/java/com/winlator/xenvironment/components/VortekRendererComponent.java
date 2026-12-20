@@ -67,7 +67,6 @@ public class VortekRendererComponent extends EnvironmentComponent implements Con
             options.imageCacheSize = (short)config.getInt("imageCacheSize", VortekRendererComponent.IMAGE_CACHE_SIZE);
             options.resourceMemoryType = (byte)config.getInt("resourceMemoryType");
             options.presentMode = (byte)config.getInt("presentMode", VortekConfigDialog.DEFAULT_PRESENT_MODE.ordinal());
-            options.maxFramerate = (short)config.getInt("framerate");
             options.asyncPipelineCreation = config.getBoolean("asyncPipelineCreation");
 
             String adrenotoolsDriver = config.get("adrenotoolsDriver");

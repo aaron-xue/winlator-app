@@ -280,7 +280,13 @@ object FrameGen {
             synchronized(this) { refreshRate = 0f }
             return 0f
         }
-        if (!generating) return synchronized(this) { refreshRate }
+        if (!generating) {
+            if (params.preferredDisplayModeId != 0) {
+                params.preferredDisplayModeId = 0
+                window.attributes = params
+            }
+            return synchronized(this) { refreshRate }
+        }
 
         val display = displayOf(activity) ?: return 0f
         val active = display.mode

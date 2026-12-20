@@ -433,6 +433,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         value,
                         preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
                     );
+                    FrameGen.applyDisplayMode(XServerDisplayActivity.this);
                 }
 
                 @Override
@@ -443,6 +444,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         preferences.getInt("frame_generation_target_rate", 0),
                         preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
                     );
+                    FrameGen.applyDisplayMode(XServerDisplayActivity.this);
                 }
 
                 @Override
@@ -676,6 +678,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     winHandler.setClipboardData(primaryClip.getItemAt(0).getText().toString());
                 }
             }
+
+            FrameGen.applyDisplayMode(this);
         }
     }
 
@@ -688,6 +692,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             else environment.onResume();
         }
         ForegroundService.onResumeSession(this);
+        FrameGen.applyDisplayMode(this);
     }
 
     @Override
@@ -1011,6 +1016,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) {
             VortekRendererComponent.Options options = VortekRendererComponent.Options.fromKeyValueSet(this, graphicsDriverConfig[0]);
+            options.maxFramerate = (short)fpsLimit;
             VortekRendererComponent vortekRendererComponent = new VortekRendererComponent(xServer, UnixSocketConfig.create(rootPath, UnixSocketConfig.VORTEK_SERVER_PATH), options);
             environment.addComponent(vortekRendererComponent);
         }
@@ -1191,6 +1197,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         FrameGen.install(this, options);
         if (FrameGen.INSTANCE.getRequested()) {
             frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
+            if (frameGenAttached) FrameGen.applyDisplayMode(this);
         }
         syncFrameGenHud();
     }
@@ -1239,9 +1246,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             else {
                 FrameGen.setGenerating(true);
             }
+            FrameGen.applyDisplayMode(this);
         }
         else {
             FrameGen.setGenerating(false);
+            FrameGen.applyDisplayMode(this);
         }
         syncFrameGenHud();
     }

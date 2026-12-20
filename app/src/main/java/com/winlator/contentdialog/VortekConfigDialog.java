@@ -31,7 +31,6 @@ public class VortekConfigDialog extends ContentDialog {
         final Spinner sResourceMemoryType = findViewById(R.id.SResourceMemoryType);
         final MultiSelectionComboBox mscbExposedExtensions = findViewById(R.id.MSCBExposedExtensions);
         final Spinner sPresentMode = findViewById(R.id.SPresentMode);
-        final Spinner sFramerate = findViewById(R.id.SFramerate);
         final CheckBox cbAsyncPipelineCreation = findViewById(R.id.CBAsyncPipelineCreation);
 
         final String[] deviceExtensions = GPUHelper.vkGetDeviceExtensions();
@@ -60,7 +59,6 @@ public class VortekConfigDialog extends ContentDialog {
         AppUtils.setSpinnerSelectionFromNumber(sImageCacheSize, config.get("imageCacheSize", String.valueOf(VortekRendererComponent.IMAGE_CACHE_SIZE)));
         sResourceMemoryType.setSelection(config.getInt("resourceMemoryType"));
         sPresentMode.setSelection(config.getInt("presentMode", DEFAULT_PRESENT_MODE.ordinal()), false);
-        AppUtils.setSpinnerSelectionFromIdentifier(sFramerate, config.get("framerate", "0"));
         cbAsyncPipelineCreation.setChecked(config.getBoolean("asyncPipelineCreation"));
 
         setOnConfirmCallback(() -> {
@@ -71,7 +69,6 @@ public class VortekConfigDialog extends ContentDialog {
             newConfig.put("imageCacheSize", StringUtils.parseNumber(sImageCacheSize.getSelectedItem()));
             newConfig.put("resourceMemoryType", sResourceMemoryType.getSelectedItemPosition());
             newConfig.put("presentMode", sPresentMode.getSelectedItemPosition());
-            newConfig.put("framerate", StringUtils.parseNumber(sFramerate.getSelectedItem()));
             newConfig.put("asyncPipelineCreation", cbAsyncPipelineCreation.isChecked());
 
             String[] selectedItems = mscbExposedExtensions.getSelectedItems();
