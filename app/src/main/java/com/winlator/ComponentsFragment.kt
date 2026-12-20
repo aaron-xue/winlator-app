@@ -60,6 +60,7 @@ class ComponentsFragment : Fragment() {
         GeneralComponents.Type.DXVK,
         GeneralComponents.Type.VKD3D,
         GeneralComponents.Type.WINED3D,
+        GeneralComponents.Type.ADRENOTOOLS_DRIVER,
     )
 
     private var currentType by mutableStateOf(GeneralComponents.Type.BOX64)
@@ -114,6 +115,10 @@ class ComponentsFragment : Fragment() {
 
     private fun loadRemote(type: GeneralComponents.Type) {
         val state = typeStates.getValue(type)
+        if (type == GeneralComponents.Type.ADRENOTOOLS_DRIVER) {
+            state.remoteLoaded = true
+            return
+        }
         state.loadingRemote = true
         ComponentsRefreshState.refreshing.value = true
         ComponentsRefreshState.loadFailed.value = false
@@ -145,6 +150,7 @@ class ComponentsFragment : Fragment() {
         GeneralComponents.Type.DXVK -> DefaultVersion.DXVK()
         GeneralComponents.Type.VKD3D -> DefaultVersion.VKD3D
         GeneralComponents.Type.WINED3D -> DefaultVersion.WINED3D
+        GeneralComponents.Type.ADRENOTOOLS_DRIVER -> "System"
         else -> ""
     }
 
@@ -154,15 +160,22 @@ class ComponentsFragment : Fragment() {
         DirectoryPickerDialog.showFile(
             activity = activity,
             title = getString(R.string.install_component),
-            allowedExtensions = setOf("tzst"),
+            allowedExtensions = setOf("tzst", "zip"),
             onSelected = { path ->
-                val detectedType = GeneralComponents.detectComponentTypeFromFile(path)
+                val detectedType = if (path.substringAfterLast('/').endsWith(".zip", ignoreCase = true)) {
+                    GeneralComponents.Type.ADRENOTOOLS_DRIVER
+                }
+                else GeneralComponents.detectComponentTypeFromFile(path)
+
                 if (detectedType == null || detectedType !in types) {
                     AppUtils.showToast(context, R.string.unable_to_install_component)
                     return@showFile
                 }
                 selectType(detectedType)
-                GeneralComponents.installComponentFromRawFile(detectedType, controllerFor(detectedType), defaultVersion(detectedType), path)
+                if (detectedType == GeneralComponents.Type.ADRENOTOOLS_DRIVER) {
+                    GeneralComponents.installComponentFromFilePath(detectedType, controllerFor(detectedType), defaultVersion(detectedType), path)
+                }
+                else GeneralComponents.installComponentFromRawFile(detectedType, controllerFor(detectedType), defaultVersion(detectedType), path)
             },
         )
     }
@@ -439,5 +452,6 @@ private fun typeDisplayName(type: GeneralComponents.Type): String = when (type) 
     GeneralComponents.Type.DXVK -> "DXVK"
     GeneralComponents.Type.VKD3D -> "VKD3D"
     GeneralComponents.Type.WINED3D -> "WineD3D"
+    GeneralComponents.Type.ADRENOTOOLS_DRIVER -> "Adrenotools Driver"
     else -> type.name
 }
