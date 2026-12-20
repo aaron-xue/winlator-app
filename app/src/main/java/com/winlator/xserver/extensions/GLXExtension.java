@@ -3,13 +3,14 @@ package com.winlator.xserver.extensions;
 import static com.winlator.xserver.XClientRequestHandler.RESPONSE_CODE_ERROR;
 import static com.winlator.xserver.XClientRequestHandler.RESPONSE_CODE_SUCCESS;
 
+import android.opengl.GLES20;
 import android.util.SparseArray;
 import android.util.SparseLongArray;
 
 import androidx.annotation.Keep;
 
 import com.winlator.core.Callback;
-import com.winlator.renderer.Texture;
+import com.winlator.renderer.GPUImage;
 import com.winlator.xconnector.XInputStream;
 import com.winlator.xconnector.XOutputStream;
 import com.winlator.xconnector.XStreamLock;
@@ -24,6 +25,7 @@ import com.winlator.xserver.errors.GLXBadFBConfig;
 import com.winlator.xserver.errors.XRequestError;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 
 public class GLXExtension extends Extension {
     public static final byte MAJOR_VERSION = 1;
@@ -337,14 +339,60 @@ public class GLXExtension extends Extension {
         synchronized (drawable.renderLock) {
             if (drawable.width != width || drawable.height != height) return false;
 
-            drawable.setData(null);
-            Texture texture = drawable.getTexture();
-            texture.setFlipY(flipY);
-            texture.copyFromReadBuffer(width, height);
+            GPUImage gpuImage = GPUImage.createOrObtain(xServer, drawable, true, true);
+            ByteBuffer data = gpuImage.getVirtualData();
+            if (data != null) {
+                data.clear();
+                GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1);
+                GLES20.glPixelStorei(GL_PACK_ROW_LENGTH, gpuImage.getStride());
+                GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, data);
+                GLES20.glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+                if (flipY) flipVertical(data, width, height, gpuImage.getStride());
+                swapRedBlue(data, width, height, gpuImage.getStride());
+            }
+            drawable.forceUpdate();
             Runnable onDrawListener = drawable.getOnDrawListener();
             if (onDrawListener != null) onDrawListener.run();
         }
         return true;
+    }
+
+    private static final int GL_PACK_ROW_LENGTH = 0x0D02;
+
+    private static void flipVertical(ByteBuffer data, int width, int height, int stridePixels) {
+        int rowBytes = width * 4;
+        int strideBytes = Math.max(rowBytes, stridePixels * 4);
+        byte[] row = new byte[rowBytes];
+        for (int y = 0; y < height / 2; y++) {
+            int top = y * strideBytes;
+            int bottom = (height - 1 - y) * strideBytes;
+            data.position(top);
+            data.get(row, 0, rowBytes);
+            data.position(top);
+            for (int x = 0; x < rowBytes; x++) data.put(data.get(bottom + x));
+            data.position(bottom);
+            data.put(row, 0, rowBytes);
+        }
+    }
+
+    // The AHB is allocated as HAL_PIXEL_FORMAT_BGRA_8888 and imported as VK_FORMAT_B8G8R8A8_UNORM,
+    // which expects B,G,R,A byte order. glReadPixels(GL_RGBA) yields R,G,B,A, so swap the R and B
+    // channels here to match the software 2D path (drawable.c unpackColor) that already writes BGRA.
+    private static void swapRedBlue(ByteBuffer data, int width, int height, int stridePixels) {
+        int strideBytes = stridePixels * 4;
+        byte[] row = new byte[width * 4];
+        for (int y = 0; y < height; y++) {
+            int rowOffset = y * strideBytes;
+            data.position(rowOffset);
+            data.get(row, 0, row.length);
+            for (int x = 0; x < row.length; x += 4) {
+                byte tmp = row[x];
+                row[x] = row[x + 2];
+                row[x + 2] = tmp;
+            }
+            data.position(rowOffset);
+            data.put(row, 0, row.length);
+        }
     }
 
     @Keep

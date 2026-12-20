@@ -12,6 +12,7 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -69,7 +70,7 @@ import com.winlator.inputcontrols.ControlsProfile;
 import com.winlator.inputcontrols.ExternalController;
 import com.winlator.inputcontrols.InputControlsManager;
 import com.winlator.math.Mathf;
-import com.winlator.renderer.GLRenderer;
+import com.winlator.renderer.VulkanRenderer;
 import com.winlator.renderer.effects.CRTEffect;
 import com.winlator.renderer.effects.ColorEffect;
 import com.winlator.renderer.effects.FXAAEffect;
@@ -79,7 +80,7 @@ import com.winlator.widget.InputControlsView;
 import com.winlator.widget.MagnifierView;
 import com.winlator.widget.ResumeOrbView;
 import com.winlator.widget.TouchpadView;
-import com.winlator.widget.XServerView;
+import com.winlator.widget.XServerSurfaceView;
 import com.winlator.winhandler.TaskManagerDialog;
 import com.winlator.winhandler.WinHandler;
 import com.winlator.xconnector.UnixSocketConfig;
@@ -105,9 +106,6 @@ import com.winlator.ui.XServerDrawerInputControlsHandler;
 import com.winlator.ui.XServerDrawerMenuKt;
 import com.winlator.ui.XServerDrawerRevealController;
 import com.winlator.ui.XServerDrawerScreenEffectHandler;
-import com.winlator.renderer.framegen.FrameGen;
-import com.winlator.renderer.framegen.FrameGenGlSurface;
-import com.winlator.renderer.framegen.FrameGenOptions;
 import com.winlator.renderer.lsfg.LosslessScaling;
 
 import org.json.JSONArray;
@@ -123,7 +121,7 @@ import java.util.Locale;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity {
-    private XServerView xServerView;
+    private XServerSurfaceView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
     private XEnvironment environment;
@@ -167,8 +165,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean sessionSuspended = false;
     private static final int FRAME_GEN_DEFAULT_MULTIPLIER = 2;
     private static final int FRAME_GEN_DEFAULT_FLOW_SCALE = 70;
-    private boolean frameGenAttached = false;
-    private String frameGenDriverName;
     private String bootExePath;
     private String bootExeArgs;
     private boolean isDependencyInstall = false;
@@ -428,33 +424,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 @Override
                 public void onTargetRateChanged(int value) {
                     preferences.edit().putInt("frame_generation_target_rate", value).apply();
-                    FrameGen.reconfigure(
-                        preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
-                        value,
-                        preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
-                    );
-                    FrameGen.applyDisplayMode(XServerDisplayActivity.this);
+                    applyFrameGenMode();
+                    applyFrameGenDisplayMode();
                 }
 
                 @Override
                 public void onMultiplierChanged(int value) {
                     preferences.edit().putInt("frame_generation_multiplier", value).apply();
-                    FrameGen.reconfigure(
-                        value,
-                        preferences.getInt("frame_generation_target_rate", 0),
-                        preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE)
-                    );
-                    FrameGen.applyDisplayMode(XServerDisplayActivity.this);
+                    applyFrameGenMode();
+                    applyFrameGenDisplayMode();
                 }
 
                 @Override
                 public void onFlowScaleChanged(int value) {
                     preferences.edit().putInt("frame_generation_flow_scale", value).apply();
-                    FrameGen.reconfigure(
-                        preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
-                        preferences.getInt("frame_generation_target_rate", 0),
-                        value
-                    );
+                    applyFrameGenMode();
                 }
             },
             new XServerDrawerHudHandler() {
@@ -679,7 +663,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 }
             }
 
-            FrameGen.applyDisplayMode(this);
+            applyFrameGenDisplayMode();
         }
     }
 
@@ -692,7 +676,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             else environment.onResume();
         }
         ForegroundService.onResumeSession(this);
-        FrameGen.applyDisplayMode(this);
+        applyFrameGenDisplayMode();
     }
 
     @Override
@@ -765,8 +749,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        FrameGenGlSurface.INSTANCE.detach();
-        FrameGen.release();
         winHandler.stop();
         stopInstallStatusTimer();
         if (environment != null) environment.stopEnvironmentComponents();
@@ -788,7 +770,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void handleDrawerAction(int itemId) {
-        final GLRenderer renderer = xServerView.getRenderer();
+        final VulkanRenderer renderer = xServerView.getRenderer();
         switch (itemId) {
             case R.id.menu_item_keyboard:
                 AppUtils.showKeyboard(this);
@@ -1049,7 +1031,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         winHandler.start();
         envVars.clear();
-        frameGenDriverName = graphicsDriverConfig[0].get("adrenotoolsDriver");
         graphicsDriver = null;
         dxwrapperConfig = null;
         graphicsDriverConfig = null;
@@ -1060,8 +1041,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
-        xServerView = new XServerView(this, xServer);
-        final GLRenderer renderer = xServerView.getRenderer();
+        xServerView = new XServerSurfaceView(this, xServer);
+        final VulkanRenderer renderer = xServerView.getRenderer();
+        renderer.setGraphicsDriver(graphicsDriver[0]);
         renderer.setCursorVisible(false);
         renderer.setCursorColor(preferences.getInt("cursor_color", 0xffffff));
         renderer.setCursorScale(preferences.getFloat("cursor_scale", 1.0f));
@@ -1157,21 +1139,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
         new FrameRating.OutputFrameSource() {
             @Override
             public long getPresentedFrameCount() {
-                return FrameGen.realFrames() + FrameGen.generatedFrames();
+                return xServerView.getRenderer().getPresentedFrameCount();
             }
 
             @Override
             public long getGeneratedFrameCount() {
-                return FrameGen.generatedFrames();
+                return xServerView.getRenderer().getGeneratedFrameCount();
             }
         };
 
     private void syncFrameGenHud() {
         boolean enabled = preferences.getBoolean("frame_generation_enabled", false);
-        boolean active = enabled && FrameGen.INSTANCE.getRequested();
         if (frameRating != null) {
-            frameRating.setOutputFrameSource(active ? frameGenOutputSource : null);
-            frameRating.setFrameGenerationActive(active);
+            frameRating.setOutputFrameSource(enabled ? frameGenOutputSource : null);
+            frameRating.setFrameGenerationActive(enabled);
         }
     }
 
@@ -1184,21 +1165,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return;
         }
 
-        FrameGenOptions options = new FrameGenOptions(
-            true,
-            preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
-            preferences.getInt("frame_generation_target_rate", 0),
-            preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
-            cache.getAbsolutePath(),
-            resolveFrameGenDriverName(),
-            fpsLimit
-        );
-
-        FrameGen.install(this, options);
-        if (FrameGen.INSTANCE.getRequested()) {
-            frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
-            if (frameGenAttached) FrameGen.applyDisplayMode(this);
-        }
+        VulkanRenderer renderer = xServerView.getRenderer();
+        renderer.setFrameGenerationShaders(cache.getAbsolutePath());
+        applyFrameGenMode();
+        renderer.setFrameGenerationEnabled(true);
         syncFrameGenHud();
     }
 
@@ -1214,13 +1184,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
         return LosslessScaling.resolveCacheFile(this, true);
     }
 
-    private String resolveFrameGenDriverName() {
-        String driver = frameGenDriverName;
-        return (driver == null || driver.isEmpty() || driver.equals("System")) ? null : driver;
+    private void applyFrameGenMode() {
+        VulkanRenderer renderer = xServerView.getRenderer();
+        renderer.setFrameGenerationMode(
+            preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
+            preferences.getInt("frame_generation_target_rate", 0),
+            preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE));
     }
 
     private void applyFrameGeneration() {
         boolean enabled = preferences.getBoolean("frame_generation_enabled", false);
+        VulkanRenderer renderer = xServerView.getRenderer();
 
         if (enabled) {
             File cache = ensureLosslessCache();
@@ -1228,31 +1202,76 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 syncFrameGenHud();
                 return;
             }
-
-            FrameGenOptions options = new FrameGenOptions(
-                true,
-                preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER),
-                preferences.getInt("frame_generation_target_rate", 0),
-                preferences.getInt("frame_generation_flow_scale", FRAME_GEN_DEFAULT_FLOW_SCALE),
-                cache.getAbsolutePath(),
-                resolveFrameGenDriverName(),
-                fpsLimit
-            );
-            FrameGen.install(this, options);
-
-            if (!frameGenAttached && xServerView != null) {
-                frameGenAttached = FrameGenGlSurface.INSTANCE.attach(xServerView, 60f);
-            }
-            else {
-                FrameGen.setGenerating(true);
-            }
-            FrameGen.applyDisplayMode(this);
+            renderer.setFrameGenerationShaders(cache.getAbsolutePath());
+            applyFrameGenMode();
+            renderer.setFrameGenerationEnabled(true);
         }
         else {
-            FrameGen.setGenerating(false);
-            FrameGen.applyDisplayMode(this);
+            renderer.setFrameGenerationEnabled(false);
         }
+        applyFrameGenDisplayMode();
         syncFrameGenHud();
+    }
+
+    private void applyFrameGenDisplayMode() {
+        VulkanRenderer renderer = xServerView.getRenderer();
+        boolean requested = preferences.getBoolean("frame_generation_enabled", false);
+
+        android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+        if (!requested) {
+            if (params.preferredDisplayModeId != 0) {
+                params.preferredDisplayModeId = 0;
+                getWindow().setAttributes(params);
+            }
+            renderer.setFrameGenerationRefreshRate(0f);
+            return;
+        }
+
+        Display display = getDisplay();
+        if (display == null) return;
+        Display.Mode active = display.getMode();
+        int source = fpsLimit > 0 ? fpsLimit : 60;
+        int multiplier = preferences.getInt("frame_generation_multiplier", FRAME_GEN_DEFAULT_MULTIPLIER);
+        int targetRate = preferences.getInt("frame_generation_target_rate", 0);
+        int wanted = targetRate > 0 ? targetRate : multiplier * source;
+
+        Display.Mode best = null;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (!sameModeSize(mode, active)) continue;
+            if (best == null || betterMode(mode, best, wanted, source)) best = mode;
+        }
+        Display.Mode selected = best != null ? best : active;
+        if (selected.getModeId() != params.preferredDisplayModeId || params.preferredRefreshRate != 0f) {
+            params.preferredDisplayModeId = selected.getModeId();
+            params.preferredRefreshRate = 0f;
+            getWindow().setAttributes(params);
+        }
+        renderer.setFrameGenerationRefreshRate(selected.getRefreshRate());
+    }
+
+    private boolean sameModeSize(Display.Mode mode, Display.Mode active) {
+        return (mode.getPhysicalWidth() == active.getPhysicalWidth() && mode.getPhysicalHeight() == active.getPhysicalHeight())
+            || (mode.getPhysicalWidth() == active.getPhysicalHeight() && mode.getPhysicalHeight() == active.getPhysicalWidth());
+    }
+
+    private boolean betterMode(Display.Mode candidate, Display.Mode current, int wanted, int sourceRate) {
+        float a = candidate.getRefreshRate();
+        float b = current.getRefreshRate();
+        boolean aMeets = a + 0.5f >= wanted;
+        boolean bMeets = b + 0.5f >= wanted;
+        if (aMeets != bMeets) return aMeets;
+        if (!aMeets) return a > b;
+        boolean aCadence = cadenceFits(a, sourceRate);
+        boolean bCadence = cadenceFits(b, sourceRate);
+        if (aCadence != bCadence) return aCadence;
+        return a < b;
+    }
+
+    private boolean cadenceFits(float refreshRate, int sourceRate) {
+        if (refreshRate <= 0f || sourceRate <= 0 || refreshRate < sourceRate) return false;
+        float ratio = refreshRate / sourceRate;
+        int nearest = Math.round(ratio);
+        return nearest >= 1 && Math.abs(ratio - nearest) <= 0.01f;
     }
 
     private void openInputControlsSettings() {
@@ -1602,7 +1621,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         return winHandler;
     }
 
-    public XServerView getXServerView() {
+    public XServerSurfaceView getXServerView() {
         return xServerView;
     }
 
@@ -1697,7 +1716,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void setScreenEffectColor(Float brightness, Float contrast, Float gamma) {
-        GLRenderer renderer = xServerView.getRenderer();
+        VulkanRenderer renderer = xServerView.getRenderer();
         ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
         if (colorEffect == null) colorEffect = new ColorEffect();
 
@@ -1712,7 +1731,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void setScreenEffectFXAA(boolean enabled) {
-        GLRenderer renderer = xServerView.getRenderer();
+        VulkanRenderer renderer = xServerView.getRenderer();
         FXAAEffect fxaaEffect = renderer.effectComposer.getEffect(FXAAEffect.class);
         if (enabled) {
             if (fxaaEffect == null) renderer.effectComposer.addEffect(new FXAAEffect());
@@ -1721,7 +1740,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void setScreenEffectCRT(boolean enabled) {
-        GLRenderer renderer = xServerView.getRenderer();
+        VulkanRenderer renderer = xServerView.getRenderer();
         CRTEffect crtEffect = renderer.effectComposer.getEffect(CRTEffect.class);
         if (enabled) {
             if (crtEffect == null) renderer.effectComposer.addEffect(new CRTEffect());
@@ -1730,7 +1749,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void resetScreenEffects() {
-        GLRenderer renderer = xServerView.getRenderer();
+        VulkanRenderer renderer = xServerView.getRenderer();
         ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
         if (colorEffect != null) renderer.effectComposer.removeEffect(colorEffect);
 
@@ -1744,7 +1763,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void saveScreenEffectProfile() {
         if (screenEffectProfile == null) return;
 
-        GLRenderer renderer = xServerView.getRenderer();
+        VulkanRenderer renderer = xServerView.getRenderer();
         ColorEffect colorEffect = renderer.effectComposer.getEffect(ColorEffect.class);
         FXAAEffect fxaaEffect = renderer.effectComposer.getEffect(FXAAEffect.class);
         CRTEffect crtEffect = renderer.effectComposer.getEffect(CRTEffect.class);

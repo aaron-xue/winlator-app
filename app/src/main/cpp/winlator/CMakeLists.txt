@@ -20,9 +20,8 @@ add_library(winlator SHARED
             src/wine_registry_editor.c
             vulkan.c
             vk/vk_dispatch.c
-            vk/framegen/fg_present.c
-            vk/framegen/fg_jni.c
-            vk/framegen/vkr_dis.c
+            vk/vk_image.c
+            vk/vk_renderer.c
             vk/lsfg/lsfg_dll.c
             vk/lsfg/lsfg_dxbc.cpp
             vk/lsfg/lsfg_common.cpp
@@ -39,8 +38,12 @@ add_library(winlator SHARED
             vk/lsfg/lsfg_probe.c
             vk/lsfg/lsfg_jni.c)
 
+add_dependencies(winlator winlator_shaders)
+
 target_compile_definitions(winlator PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
-target_include_directories(winlator PRIVATE vk)
+target_include_directories(winlator PRIVATE
+        vk
+        ${WINLATOR_GENERATED_DIR})
 target_compile_features(winlator PRIVATE cxx_std_17)
 
 target_link_libraries(winlator
@@ -48,8 +51,7 @@ target_link_libraries(winlator
                       android
                       jnigraphics
                       mediandk
+                      vulkan
                       EGL
-                      GLESv2
-                      GLESv3
                       adrenotools
                       dxbc)

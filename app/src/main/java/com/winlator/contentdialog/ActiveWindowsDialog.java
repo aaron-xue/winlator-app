@@ -13,7 +13,7 @@ import com.winlator.R;
 import com.winlator.XServerDisplayActivity;
 import com.winlator.core.ImageUtils;
 import com.winlator.core.UnitUtils;
-import com.winlator.renderer.GLRenderer;
+import com.winlator.renderer.VulkanRenderer;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.XLock;
@@ -52,7 +52,7 @@ public class ActiveWindowsDialog extends ContentDialog {
         XServer xServer = activity.getXServer();
         LinearLayout llWindowList = findViewById(R.id.LLWindowList);
         llWindowList.removeAllViews();
-        GLRenderer renderer = xServer.getRenderer();
+        VulkanRenderer renderer = xServer.getRenderer();
 
         LayoutInflater inflater = LayoutInflater.from(activity);
         float iconSize = UnitUtils.dpToPx(24);
