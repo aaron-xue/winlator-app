@@ -3,6 +3,7 @@ package com.winlator
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -86,6 +87,8 @@ import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadDispatcher
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.HomeScreenState
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorFilledButton
@@ -108,6 +111,7 @@ class ShortcutsFragment : Fragment() {
     private var selectedIndex by mutableStateOf(0)
     private var showPasteButton by mutableStateOf(false)
     private var showAddShortcutDialog by mutableStateOf(false)
+    private var settingsMenuExpanded by mutableStateOf(false)
 
     private class Clipboard(
         var targetDir: File?,
@@ -144,6 +148,12 @@ class ShortcutsFragment : Fragment() {
         super.onResume()
         manager.reload()
         refreshContent()
+        GamepadDispatcher.setHandler(::handleGamepadKey)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        GamepadDispatcher.setHandler(null)
     }
 
     fun refreshContent() {
@@ -224,15 +234,21 @@ class ShortcutsFragment : Fragment() {
                         )
                     }
                 }
-                FloatingActionButton(
-                    onClick = { addShortcut() },
-                    containerColor = MaterialTheme.colorScheme.primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.icon_add),
-                        contentDescription = null,
-                        tint = Color.White,
-                    )
+                    GamepadKeyHint("X")
+                    FloatingActionButton(
+                        onClick = { addShortcut() },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.icon_add),
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
 
@@ -363,7 +379,6 @@ class ShortcutsFragment : Fragment() {
         onRun: () -> Unit,
         menuItems: @Composable () -> Unit,
     ) {
-        var menuExpanded by remember { mutableStateOf(false) }
         val isFolder = item.file.isDirectory
         Column(Modifier.widthIn(max = 640.dp)) {
             Text(
@@ -402,11 +417,12 @@ class ShortcutsFragment : Fragment() {
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
+                GamepadKeyHint("A")
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.15f))
-                        .clickable { menuExpanded = true }
+                        .clickable { settingsMenuExpanded = true }
                         .padding(11.dp),
                 ) {
                     Icon(
@@ -415,10 +431,11 @@ class ShortcutsFragment : Fragment() {
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(expanded = settingsMenuExpanded, onDismissRequest = { settingsMenuExpanded = false }) {
                         menuItems()
                     }
                 }
+                GamepadKeyHint("Y")
             }
         }
     }
@@ -559,6 +576,45 @@ class ShortcutsFragment : Fragment() {
 
     fun onOrientationChanged() {
         refreshContent()
+    }
+
+    private fun handleGamepadKey(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                itemsList.getOrNull(selectedIndex)?.let { runFromShortcut(it) } != null
+            }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                if (itemsList.getOrNull(selectedIndex) != null) {
+                    settingsMenuExpanded = true
+                    true
+                }
+                else {
+                    startActivity(Intent(requireContext(), SettingsActivity::class.java))
+                    true
+                }
+            }
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                addShortcut()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> onBackPressed()
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (itemsList.isNotEmpty() && selectedIndex > 0) {
+                    selectedIndex--
+                    true
+                }
+                else false
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (itemsList.isNotEmpty() && selectedIndex < itemsList.size - 1) {
+                    selectedIndex++
+                    true
+                }
+                else false
+            }
+            else -> false
+        }
     }
 
     private fun instantiateClipboard(files: Array<File>, cutMode: Boolean) {

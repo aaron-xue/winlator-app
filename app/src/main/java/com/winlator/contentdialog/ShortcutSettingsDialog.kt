@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,10 +43,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -61,6 +65,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.winlator.core.MmkvPreferences
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.launch
 import com.winlator.R
 import com.winlator.SettingsFragment
 import com.winlator.ShortcutsFragment
@@ -95,7 +100,10 @@ import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.controllerBack
+import com.winlator.ui.controllerConfirm
 import com.winlator.ui.theme.WinlatorTheme
+import com.winlator.ui.winlatorFocusRing
 import com.winlator.widget.EnvVarsView
 import com.winlator.win32.MSLink
 import com.winlator.win32.PEParser
@@ -326,6 +334,8 @@ class ShortcutSettingsDialog(
         }
 
         var selectedSection by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val firstContentFocus = remember { FocusRequester() }
 
         fun getScreenSize(): String {
             val value = screenSizeOptions[screenSizePosition]
@@ -411,6 +421,7 @@ class ShortcutSettingsDialog(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .controllerBack(onBack = onClose)
         ) {
             Column(
                 Modifier
@@ -473,7 +484,7 @@ class ShortcutSettingsDialog(
                                             WinlatorTextField(
                                                 value = name,
                                                 onValueChange = { name = it },
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(1f).focusRequester(firstContentFocus),
                                             )
                                             Box {
                                                 var nameMenuExpanded by remember { mutableStateOf(false) }
@@ -492,6 +503,10 @@ class ShortcutSettingsDialog(
                                                             DropdownMenuItem(
                                                                 text = { Text(option) },
                                                                 onClick = {
+                                                                    name = option
+                                                                    nameMenuExpanded = false
+                                                                },
+                                                                modifier = Modifier.controllerConfirm {
                                                                     name = option
                                                                     nameMenuExpanded = false
                                                                 },
@@ -578,6 +593,7 @@ class ShortcutSettingsDialog(
                                             onSelected = { fpsLimitPosition = it },
                                         )
 
+                                        val frameGenRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
@@ -585,7 +601,9 @@ class ShortcutSettingsDialog(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .winlatorFocusRing(frameGenRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = frameGenRowInteractionSource, indication = null) { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .controllerConfirm { frameGenerationEnabled = !frameGenerationEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -685,6 +703,12 @@ class ShortcutSettingsDialog(
                                                                 }
                                                                 extraArgsMenuExpanded = false
                                                             },
+                                                            modifier = Modifier.controllerConfirm {
+                                                                if (!execArgs.contains(value)) {
+                                                                    execArgs = if (execArgs.isNotEmpty()) "$execArgs $value" else value
+                                                                }
+                                                                extraArgsMenuExpanded = false
+                                                            },
                                                         )
                                                     }
                                                 }
@@ -710,7 +734,10 @@ class ShortcutSettingsDialog(
                         HorizontalSectionMenu(
                             labels = sections.map { it.first },
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                            },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -719,7 +746,10 @@ class ShortcutSettingsDialog(
                         Sidebar(
                             sections = sections,
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                            },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )
                         Box(

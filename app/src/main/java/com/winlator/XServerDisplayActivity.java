@@ -493,6 +493,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         frameRating.persistHudPreferences();
                     }
                 }
+            },
+            () -> {
+                drawerLayout.closeDrawers();
+                return kotlin.Unit.INSTANCE;
             }
         );
         rootFS = RootFS.find(this);

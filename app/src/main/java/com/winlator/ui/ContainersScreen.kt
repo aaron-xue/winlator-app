@@ -3,6 +3,7 @@ package com.winlator.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,7 +61,15 @@ fun ContainersScreen(
     onDuplicate: (Container) -> Unit,
     onRemove: (Container) -> Unit,
     onInfo: (Container) -> Unit,
+    focusFirstItem: Boolean = false,
 ) {
+    val firstCardFocus = remember { FocusRequester() }
+    LaunchedEffect(focusFirstItem) {
+        if (focusFirstItem) {
+            firstCardFocus.requestFocusWhenReady()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -89,7 +101,7 @@ fun ContainersScreen(
                             val cellIndex = rowIndex * columns + colIndex
                             Box(modifier = Modifier.weight(1f)) {
                                 when {
-                                    cellIndex == 0 -> AddContainerCard(onClick = onAddContainer)
+                                    cellIndex == 0 -> AddContainerCard(onClick = onAddContainer, focusRequester = firstCardFocus)
                                     cellIndex <= containers.size -> {
                                         val container = containers[cellIndex - 1]
                                         key(container.id) {
@@ -121,7 +133,8 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun AddContainerCard(onClick: () -> Unit) {
+private fun AddContainerCard(onClick: () -> Unit, focusRequester: FocusRequester? = null) {
+    val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
@@ -130,7 +143,10 @@ private fun AddContainerCard(onClick: () -> Unit) {
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick)
+            .winlatorFocusRing(interactionSource, shape)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .controllerConfirm { onClick() }
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -211,21 +227,25 @@ private fun ContainerCard(
                     text = { Text(stringResource(R.string.file_manager)) },
                     leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_file_manager), null) },
                     onClick = { menuExpanded = false; onOpenFileManager() },
+                    modifier = Modifier.controllerConfirm { menuExpanded = false; onOpenFileManager() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.duplicate)) },
                     leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_duplicate), null) },
                     onClick = { menuExpanded = false; onDuplicate() },
+                    modifier = Modifier.controllerConfirm { menuExpanded = false; onDuplicate() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.storage_info)) },
                     leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_info), null) },
                     onClick = { menuExpanded = false; onInfo() },
+                    modifier = Modifier.controllerConfirm { menuExpanded = false; onInfo() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.error) },
                     onClick = { menuExpanded = false; onRemove() },
+                    modifier = Modifier.controllerConfirm { menuExpanded = false; onRemove() },
                 )
             }
         }

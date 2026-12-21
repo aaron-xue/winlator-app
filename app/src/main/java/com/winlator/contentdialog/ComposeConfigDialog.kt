@@ -51,6 +51,7 @@ import com.winlator.core.MmkvPreferences
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.controllerBack
 import com.winlator.ui.theme.WinlatorTheme
 
 abstract class ComposeConfigDialog(
@@ -137,7 +138,8 @@ private fun ConfigDialogScaffold(
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .controllerBack(onBack = onClose),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(

@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -60,11 +61,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -106,7 +111,10 @@ import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.controllerConfirm
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.theme.WinlatorTheme
+import com.winlator.ui.winlatorFocusRing
 import com.winlator.widget.CPUListView
 import com.winlator.widget.ColorPickerView
 import com.winlator.widget.EnvVarsView
@@ -162,6 +170,7 @@ class ContainerSettingsComposeDialog(
         onClick: () -> Unit,
     ) {
         val shape = RoundedCornerShape(12.dp)
+        val interactionSource = remember { MutableInteractionSource() }
         Row(
             modifier =
                 Modifier
@@ -172,7 +181,9 @@ class ContainerSettingsComposeDialog(
                         if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         shape,
                     )
-                    .clickable { onClick() }
+                    .winlatorFocusRing(interactionSource, shape)
+                    .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+                    .controllerConfirm { onClick() }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -447,6 +458,8 @@ class ContainerSettingsComposeDialog(
 
         // Windows version (advanced section)
         var selectedSection by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val firstContentFocus = remember { FocusRequester() }
         var winVersionPosition by remember { mutableStateOf(defaultWinVersionPosition) }
         var winVersionOldPosition by remember { mutableStateOf(-1) }
 
@@ -716,7 +729,7 @@ class ContainerSettingsComposeDialog(
                                         WinlatorTextField(
                                             value = name,
                                             onValueChange = { name = it },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.fillMaxWidth().focusRequester(firstContentFocus),
                                         )
 
                                         FieldLabel(context.getString(R.string.screen_size))
@@ -798,13 +811,16 @@ class ContainerSettingsComposeDialog(
 
                                     WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.hud))
+                                        val hudRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { hudEnabled = !hudEnabled }
+                                                .winlatorFocusRing(hudRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = hudRowInteractionSource, indication = null) { hudEnabled = !hudEnabled }
+                                                .controllerConfirm { hudEnabled = !hudEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -862,6 +878,7 @@ class ContainerSettingsComposeDialog(
                                             onSelected = { fpsLimitPosition = it },
                                         )
 
+                                        val frameGenRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
@@ -869,7 +886,9 @@ class ContainerSettingsComposeDialog(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .winlatorFocusRing(frameGenRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = frameGenRowInteractionSource, indication = null) { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .controllerConfirm { frameGenerationEnabled = !frameGenerationEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -962,7 +981,10 @@ class ContainerSettingsComposeDialog(
                         HorizontalSectionMenu(
                             labels = sections.map { it.first },
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                            },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -971,7 +993,10 @@ class ContainerSettingsComposeDialog(
                         Sidebar(
                             sections = sections,
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                            },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )
                         Box(
@@ -1659,6 +1684,8 @@ internal fun Sidebar(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val itemFocusRequesters = remember { sections.map { FocusRequester() } }
+    val inputModeManager = LocalInputModeManager.current
     Column(
         modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -1670,9 +1697,15 @@ internal fun Sidebar(
                 label = label,
                 icon = icon,
                 selected = selectedIndex == index,
+                focusRequester = itemFocusRequesters[index],
+                focusOnUp = itemFocusRequesters[(index - 1 + sections.size) % sections.size],
+                focusOnDown = itemFocusRequesters[(index + 1) % sections.size],
                 onClick = { onSelected(index) },
             )
         }
+    }
+    LaunchedEffect(Unit) {
+        itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
     }
 }
 
@@ -1681,17 +1714,29 @@ internal fun SidebarItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
+    focusOnUp: FocusRequester? = null,
+    focusOnDown: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
     val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(8.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable { onClick() }
+            .winlatorFocusRing(interactionSource, shape)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusProperties {
+                if (focusOnUp != null) up = focusOnUp
+                if (focusOnDown != null) down = focusOnDown
+            }
+            .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+            .controllerConfirm { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1713,6 +1758,8 @@ internal fun HorizontalSectionMenu(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
+    val itemFocusRequesters = remember { labels.map { FocusRequester() } }
+    val inputModeManager = LocalInputModeManager.current
     LazyRow(
         Modifier
             .fillMaxWidth()
@@ -1723,17 +1770,29 @@ internal fun HorizontalSectionMenu(
         items(labels.size) { index ->
             val selected = selectedIndex == index
             val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            val shape = RoundedCornerShape(8.dp)
+            val interactionSource = remember { MutableInteractionSource() }
             Text(
                 labels[index],
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(shape)
                     .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .clickable { onSelected(index) }
+                    .winlatorFocusRing(interactionSource, shape)
+                    .then(Modifier.focusRequester(itemFocusRequesters[index]))
+                    .focusProperties {
+                        left = itemFocusRequesters[(index - 1 + labels.size) % labels.size]
+                        right = itemFocusRequesters[(index + 1) % labels.size]
+                    }
+                    .clickable(interactionSource = interactionSource, indication = null) { onSelected(index) }
+                    .controllerConfirm { onSelected(index) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = contentColor,
             )
         }
+    }
+    LaunchedEffect(Unit) {
+        itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
     }
 }

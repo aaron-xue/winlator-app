@@ -86,6 +86,8 @@ import com.winlator.R
 import com.winlator.core.AppUtils
 import com.winlator.core.Callback
 import com.winlator.ui.SessionDrawerStyle
+import com.winlator.ui.controllerBack
+import com.winlator.ui.controllerConfirm
 import com.winlator.ui.theme.WinlatorTheme
 import java.io.File
 import java.util.Collections
@@ -260,7 +262,8 @@ class DebugDialog(context: Context) : Dialog(context, R.style.ContentDialog), Ca
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = { dismiss() },
-                ),
+                )
+                .controllerBack(onBack = { dismiss() }),
             contentAlignment = Alignment.Center,
         ) {
             BoxWithConstraints(
@@ -393,7 +396,8 @@ private fun LogsPaneActionTile(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-            ),
+            )
+            .controllerConfirm { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -423,7 +427,8 @@ private fun CloseButton(onClick: () -> Unit) {
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-            ),
+            )
+            .controllerConfirm { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -505,6 +510,7 @@ private fun LogsPaneList(
                             .clip(RoundedCornerShape((6f * paneScale).dp))
                             .background(DrawerAccent.copy(alpha = 0.12f))
                             .clickable { selectAll() }
+                            .controllerConfirm { selectAll() }
                             .padding(horizontal = (10f * paneScale).dp, vertical = (4f * paneScale).dp),
                     ) {
                         Text(
@@ -519,6 +525,7 @@ private fun LogsPaneList(
                             .clip(RoundedCornerShape((6f * paneScale).dp))
                             .background(DrawerAccent)
                             .clickable { copySelected() }
+                            .controllerConfirm { copySelected() }
                             .padding(horizontal = (10f * paneScale).dp, vertical = (4f * paneScale).dp),
                     ) {
                         Text(
@@ -533,6 +540,7 @@ private fun LogsPaneList(
                             .clip(RoundedCornerShape((6f * paneScale).dp))
                             .background(Color.Transparent)
                             .clickable { clearSelection() }
+                            .controllerConfirm { clearSelection() }
                             .padding(horizontal = (10f * paneScale).dp, vertical = (4f * paneScale).dp),
                     ) {
                         Text(
