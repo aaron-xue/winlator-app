@@ -379,7 +379,7 @@ class ContainerSettingsComposeDialog(
         val fpsLimitOptions = context.resources.getStringArray(R.array.max_framerate_entries).toList()
         var fpsLimitPosition by remember {
             mutableStateOf(
-                fpsLimitValues.indexOf((if (isEditMode) currentContainer?.getExtra("fpsLimit", "30") else "30")).coerceAtLeast(0)
+                fpsLimitValues.indexOf((if (isEditMode) currentContainer?.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT) else Container.DEFAULT_FPS_LIMIT)).coerceAtLeast(0)
             )
         }
 
@@ -428,12 +428,14 @@ class ContainerSettingsComposeDialog(
         val wineConfig = remember {
             val containerDir = if (isEditMode) currentContainer?.rootDir else null
             val userRegFile = File(containerDir, ".wine/user.reg")
-            var fontPosition = 0
+            var fontPosition = systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
             var dpi = 96
             var mouseWarpPosition = 0
             WineRegistryEditor(userRegFile).use { registryEditor ->
-                val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
-                fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
+                if (isEditMode) {
+                    val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
+                    fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
+                }
                 dpi = registryEditor.getDwordValue("Control Panel\\Desktop", "LogPixels", 96) ?: 96
                 mouseWarpPosition = mouseWarpOptions.indexOfFirst { it == registryEditor.getStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", "disable") }.coerceAtLeast(0)
             }

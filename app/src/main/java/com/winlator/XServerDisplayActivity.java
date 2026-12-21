@@ -535,7 +535,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String graphicsDriverConfig = container.getGraphicsDriverConfig();
             audioDriverConfig = new KeyValueSet(container.getAudioDriverConfig());
             screenInfo = resolveScreenInfo(container.getScreenSize());
-            fpsLimit = parseFpsLimit(container.getExtra("fpsLimit", "30"));
+            fpsLimit = parseFpsLimit(container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT));
 
             if (shortcut != null) {
                 graphicsDriver = shortcut.getExtra("graphicsDriver", container.getGraphicsDriver());
@@ -546,7 +546,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 graphicsDriverConfig = shortcut.getExtra("graphicsDriverConfig", container.getGraphicsDriverConfig());
                 audioDriverConfig = new KeyValueSet(shortcut.getExtra("audioDriverConfig", container.getAudioDriverConfig()));
                 screenInfo = resolveScreenInfo(shortcut.getExtra("screenSize", container.getScreenSize()));
-                fpsLimit = parseFpsLimit(shortcut.getExtra("fpsLimit", container.getExtra("fpsLimit", "30")));
+                fpsLimit = parseFpsLimit(shortcut.getExtra("fpsLimit", container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT)));
 
                 String dinputMapperType = shortcut.getExtra("dinputMapperType");
                 if (!dinputMapperType.isEmpty()) winHandler.gamepadHandler.setDInputMapperType(Byte.parseByte(dinputMapperType));

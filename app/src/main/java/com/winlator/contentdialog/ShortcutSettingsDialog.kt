@@ -278,7 +278,7 @@ class ShortcutSettingsDialog(
         var fpsLimitPosition by remember {
             mutableStateOf(
                 fpsLimitValues.indexOf(
-                    shortcut.getExtra("fpsLimit", shortcut.container.getExtra("fpsLimit", "30"))
+                    shortcut.getExtra("fpsLimit", shortcut.container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT))
                 ).coerceAtLeast(0)
             )
         }
@@ -375,7 +375,7 @@ class ShortcutSettingsDialog(
             val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
             val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
             val fpsLimit = fpsLimitValues[fpsLimitPosition]
-            shortcut.putExtra("fpsLimit", if (fpsLimit != shortcut.container.getExtra("fpsLimit", "30")) fpsLimit else null)
+            shortcut.putExtra("fpsLimit", if (fpsLimit != shortcut.container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT)) fpsLimit else null)
             shortcut.putExtra("frameGeneration", if (frameGeneration != shortcut.container.getExtra("frameGeneration", Container.DEFAULT_FRAME_GENERATION)) frameGeneration else null)
             shortcut.putExtra("frameGenerationMultiplier", if (frameGenerationMultiplier != shortcut.container.getExtra("frameGenerationMultiplier", Container.DEFAULT_FRAME_GENERATION_MULTIPLIER)) frameGenerationMultiplier else null)
             shortcut.putExtra("frameGenerationFlowScale", if (frameGenerationFlowScale != shortcut.container.getExtra("frameGenerationFlowScale", Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE)) frameGenerationFlowScale else null)
