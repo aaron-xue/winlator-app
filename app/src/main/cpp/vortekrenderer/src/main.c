@@ -1,5 +1,7 @@
 #include <jni.h>
 #include <libgen.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 
 #include "vk_context.h"
@@ -18,17 +20,26 @@ static void* openVulkanLibrary(JNIEnv* env, jstring nativeLibraryDir, jstring li
     if (libvulkanPath) {
         const char* nativeLibraryDirC = (*env)->GetStringUTFChars(env, nativeLibraryDir, NULL);
         const char* libvulkanPathC = (*env)->GetStringUTFChars(env, libvulkanPath, NULL);
-        const char* libvulkanName = basename(libvulkanPathC);
+
+        // dirname/basename mutate their argument, so work on independent copies.
+        char* dirCopy = strdup(libvulkanPathC);
+        char* nameCopy = strdup(libvulkanPathC);
 
         char libvulkanDir[PATH_MAX] = {0};
-        strcpy(libvulkanDir, dirname(libvulkanPathC));
+        strcpy(libvulkanDir, dirname(dirCopy));
         strcat(libvulkanDir, "/");
+
+        const char* libvulkanName = basename(nameCopy);
 
         char* tmpDir;
         asprintf(&tmpDir, "%s%s", libvulkanDir, "tmp");
         mkdir(tmpDir, S_IRWXU | S_IRWXG);
 
         libvulkan = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM, tmpDir, nativeLibraryDirC, libvulkanDir, libvulkanName, NULL, NULL);
+
+        free(tmpDir);
+        free(dirCopy);
+        free(nameCopy);
 
         (*env)->ReleaseStringUTFChars(env, nativeLibraryDir, nativeLibraryDirC);
         (*env)->ReleaseStringUTFChars(env, libvulkanPath, libvulkanPathC);
