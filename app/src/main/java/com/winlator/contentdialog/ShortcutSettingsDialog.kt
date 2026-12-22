@@ -86,6 +86,7 @@ import com.winlator.core.DropdownField
 import com.winlator.core.DropdownSelector
 import com.winlator.core.EnvVars
 import com.winlator.core.EnvVarsTab
+import com.winlator.core.EnvVarsState
 import com.winlator.core.FieldLabel
 import com.winlator.core.FileUtils
 import com.winlator.core.HorizontalSectionMenu
@@ -110,7 +111,7 @@ import com.winlator.ui.controllerBack
 import com.winlator.ui.controllerConfirm
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.ui.winlatorFocusRing
-import com.winlator.widget.EnvVarsView
+
 import com.winlator.win32.MSLink
 import com.winlator.win32.PEParser
 import com.winlator.winhandler.GamepadHandler
@@ -345,10 +346,8 @@ class ShortcutSettingsDialog(
         }
 
         // Env vars
-        val envVarsView = remember {
-            EnvVarsView(context).apply {
-                setEnvVars(EnvVars(shortcut.getExtra("envVars")))
-            }
+        val envVarsState = remember {
+            EnvVarsState(EnvVars(shortcut.getExtra("envVars")))
         }
 
         var selectedSection by remember { mutableStateOf(0) }
@@ -414,7 +413,7 @@ class ShortcutSettingsDialog(
             val winComponentsStr = getWinComponents()
             shortcut.putExtra("wincomponents", if (winComponentsStr != shortcut.container.winComponents) winComponentsStr else null)
 
-            val envVars = envVarsView.envVars
+            val envVars = envVarsState.toEnvVars().toString()
             shortcut.putExtra("envVars", if (envVars.isNotEmpty()) envVars else null)
 
             val box64Preset = box64Presets[box64PresetPosition].id
@@ -731,7 +730,7 @@ class ShortcutSettingsDialog(
                                     }
                                 }
                                 1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
-                                2 -> EnvVarsTab(envVarsView)
+                                2 -> EnvVarsTab(envVarsState)
                                 3 -> {
                                     WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.box64))

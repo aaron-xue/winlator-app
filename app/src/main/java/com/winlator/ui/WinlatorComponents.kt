@@ -1005,3 +1005,98 @@ fun WinlatorSlider(
         ),
     )
 }
+
+
+@Composable
+fun WinlatorMultiSelectDropdown(
+    items: List<String>,
+    selectedItems: Set<String>,
+    onToggle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape, enabled)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                    enabled = enabled,
+                ) { expanded = true }
+                .controllerConfirm(enabled = enabled) { expanded = true }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = items.filter { it in selectedItems }.joinToString(", "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "\u25BE",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            items.forEach { item ->
+                key(item) {
+                    val selected = item in selectedItems
+                    val itemShape = RoundedCornerShape(4.dp)
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    val itemFocused = itemInteraction.collectIsFocusedAsState().value
+                    val itemBackground = when {
+                        itemFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                        else -> Color.Transparent
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .background(itemBackground)
+                            .winlatorFocusRing(itemInteraction, itemShape)
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = null,
+                            ) { onToggle(item) }
+                            .controllerConfirm { onToggle(item) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = selected,
+                                onCheckedChange = null,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                            Text(
+                                text = item,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

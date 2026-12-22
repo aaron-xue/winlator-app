@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,6 +112,7 @@ import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.WinlatorMultiSelectDropdown
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorRadioRow
@@ -504,10 +506,8 @@ class ContainerSettingsComposeDialog(
         }
 
         // Env vars
-        val envVarsView = remember {
-            EnvVarsView(context).apply {
-                setEnvVars(EnvVars(if (isEditMode) currentContainer?.envVars ?: Container.DEFAULT_ENV_VARS else Container.DEFAULT_ENV_VARS))
-            }
+        val envVarsState = remember {
+            EnvVarsState(EnvVars(if (isEditMode) currentContainer?.envVars ?: Container.DEFAULT_ENV_VARS else Container.DEFAULT_ENV_VARS))
         }
 
         // Drives
@@ -585,7 +585,7 @@ class ContainerSettingsComposeDialog(
         fun onConfirm() {
             val enteredName = name
             val screenSize = getScreenSize()
-            val envVars = envVarsView.envVars
+            val envVars = envVarsState.toEnvVars().toString()
             val graphicsDriver = listOf(
                 StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]),
                 StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]),
@@ -1035,7 +1035,7 @@ class ContainerSettingsComposeDialog(
                                     onMouseWarpOverrideChange = { mouseWarpOverridePosition = it },
                                 )
                                 2 -> WinComponentsTab(winComponents, winComponentOptions, currentContainer, context)
-                                3 -> EnvVarsTab(envVarsView)
+                                3 -> EnvVarsTab(envVarsState)
                                 4 -> DrivesTab(
                                     drives = drives,
                                     driveLetters = driveLetters,
@@ -1609,12 +1609,84 @@ private fun RuntimeEnvComponentTile(
     }
 }
 
+private fun findKnownEnvVar(name: String): Array<String>? =
+    EnvVarsView.knownEnvVars.firstOrNull { it[0] == name }
+
+private fun normalizeEnvVarValue(name: String, value: String): String {
+    val known = findKnownEnvVar(name) ?: return value
+    return when (known.getOrNull(1)) {
+        "CHECKBOX" -> if (value == "1" || value == "true") known[3] else known[2]
+        "SELECT" -> {
+            val options = known.drop(2)
+            if (value in options) value else (options.firstOrNull() ?: value)
+        }
+        "SELECT_MULTIPLE" -> {
+            val options = known.drop(2)
+            val selected = value.split(",").filter { it.isNotEmpty() && it in options }.toSet()
+            options.filter { it in selected }.joinToString(",")
+        }
+        else -> value
+    }
+}
+
+class EnvVarEntry(val name: String, initialValue: String) {
+    var value by mutableStateOf(initialValue)
+}
+
+class EnvVarsState(initial: EnvVars) {
+    val entries = mutableStateListOf<EnvVarEntry>()
+
+    init {
+        initial.forEach { name -> entries.add(EnvVarEntry(name, normalizeEnvVarValue(name, initial.get(name)))) }
+    }
+
+    val isEmpty: Boolean get() = entries.isEmpty()
+
+    fun containsName(name: String): Boolean = entries.any { it.name == name }
+
+    fun add(name: String, value: String) {
+        if (containsName(name)) return
+        entries.add(EnvVarEntry(name, normalizeEnvVarValue(name, value)))
+    }
+
+    fun remove(name: String) {
+        entries.removeAll { it.name == name }
+    }
+
+    fun toEnvVars(): EnvVars {
+        val envVars = EnvVars()
+        for (entry in entries) {
+            val value = entry.value.trim().replace(" ", "")
+            if (value.isNotEmpty()) envVars.put(entry.name, value)
+        }
+        return envVars
+    }
+}
+
 @Composable
-internal fun EnvVarsTab(envVarsView: EnvVarsView) {
+internal fun EnvVarsTab(state: EnvVarsState) {
     val context = LocalContext.current
+    val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WinlatorCard {
-            AndroidViewWrap(envVarsView)
+            if (state.isEmpty) {
+                Text(
+                    context.getString(R.string.no_items_to_display),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.entries.forEach { entry ->
+                        key(entry.name) {
+                            EnvVarRow(entry, state)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.fillMaxWidth(),
@@ -1622,10 +1694,81 @@ internal fun EnvVarsTab(envVarsView: EnvVarsView) {
             ) {
                 WinlatorOutlinedButton(
                     text = context.getString(R.string.add),
-                    onClick = { AddEnvVarDialog(context, envVarsView).show() },
+                    onClick = { AddEnvVarDialog(view) { name, value -> state.add(name, value) }.show() },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EnvVarRow(entry: EnvVarEntry, state: EnvVarsState) {
+    val context = LocalContext.current
+    val known = findKnownEnvVar(entry.name)
+    val type = known?.getOrNull(1) ?: "TEXT"
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = entry.name,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier.width(100.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (type) {
+                "CHECKBOX" -> {
+                    val k = known!!
+                    val checked = entry.value == k[3]
+                    WinlatorSwitch(
+                        checked = checked,
+                        onCheckedChange = { checkedValue -> entry.value = if (checkedValue) k[3] else k[2] },
+                    )
+                }
+                "SELECT" -> {
+                    val options = known!!.drop(2)
+                    val selectedIndex = options.indexOf(entry.value).coerceAtLeast(0)
+                    WinlatorDropdown(
+                        items = options,
+                        selectedIndex = selectedIndex,
+                        onSelect = { entry.value = options[it] },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                "SELECT_MULTIPLE" -> {
+                    val options = known!!.drop(2)
+                    val selected = entry.value.split(",").filter { it.isNotEmpty() }.toSet()
+                    WinlatorMultiSelectDropdown(
+                        items = options,
+                        selectedItems = selected,
+                        onToggle = { item ->
+                            val newSelected = if (item in selected) selected - item else selected + item
+                            entry.value = options.filter { it in newSelected }.joinToString(",")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                else -> {
+                    WinlatorTextField(
+                        value = entry.value,
+                        onValueChange = { entry.value = it },
+                        keyboardOptions = if (type == "NUMBER") KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        WinlatorActionIconButton(
+            iconRes = R.drawable.icon_remove,
+            onClick = { state.remove(entry.name) },
+            contentDescription = context.getString(R.string.remove),
+        )
     }
 }
 
