@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.VideogameAsset
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,6 +90,7 @@ import com.winlator.ui.GamepadDispatcher
 import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.HomeScreenState
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorTextField
@@ -692,7 +692,6 @@ class ShortcutsFragment : Fragment() {
         var selectedExePath by remember { mutableStateOf<String?>(null) }
         var gameName by remember { mutableStateOf("") }
         var selectedContainer by remember { mutableStateOf(folderContainer ?: containers.firstOrNull()) }
-        var containerMenuExpanded by remember { mutableStateOf(false) }
 
         val canAdd = selectedExePath != null && selectedContainer != null && gameName.isNotBlank()
 
@@ -755,47 +754,12 @@ class ShortcutsFragment : Fragment() {
                 if (folderContainer == null && containers.size > 1) {
                     Spacer(Modifier.height(8.dp))
 
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                                .clickable { containerMenuExpanded = true }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = selectedContainer?.name ?: stringResource(R.string.container),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = containerMenuExpanded,
-                            onDismissRequest = { containerMenuExpanded = false },
-                        ) {
-                            containers.forEach { c ->
-                                DropdownMenuItem(
-                                    text = { Text(c.name) },
-                                    onClick = {
-                                        selectedContainer = c
-                                        containerMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    WinlatorDropdown(
+                        items = containers.map { it.name },
+                        selectedIndex = selectedContainer?.let { containers.indexOf(it) }?.coerceAtLeast(0) ?: 0,
+                        onSelect = { index -> selectedContainer = containers[index] },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))

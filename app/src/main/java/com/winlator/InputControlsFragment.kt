@@ -58,6 +58,7 @@ import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorDimens
+import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSlider
@@ -498,50 +499,23 @@ private fun ProfileRow(
     onDuplicateProfile: () -> Unit,
     onRemoveProfile: () -> Unit,
 ) {
-    var profileMenuExpanded by remember { mutableStateOf(false) }
+    val placeholder = "-- ${stringResource(R.string.select_profile)} --"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) {
-            val shape = RoundedCornerShape(8.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                    .clickable { profileMenuExpanded = true }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = currentProfile?.name ?: "-- ${stringResource(R.string.select_profile)} --",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            DropdownMenu(
-                expanded = profileMenuExpanded,
-                onDismissRequest = { profileMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("-- ${stringResource(R.string.select_profile)} --") },
-                    onClick = { profileMenuExpanded = false; onProfileSelected(null) },
-                )
-                profiles.forEach { profile ->
-                    DropdownMenuItem(
-                        text = { Text(profile.name) },
-                        onClick = { profileMenuExpanded = false; onProfileSelected(profile) },
-                    )
-                }
-            }
-        }
+        WinlatorDropdown(
+            items = listOf(placeholder) + profiles.map { it.name },
+            selectedIndex = currentProfile?.let { p ->
+                val index = profiles.indexOfFirst { it.id == p.id }
+                if (index >= 0) index + 1 else 0
+            } ?: 0,
+            onSelect = { index ->
+                onProfileSelected(if (index == 0) null else profiles[index - 1])
+            },
+            modifier = Modifier.weight(1f),
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),

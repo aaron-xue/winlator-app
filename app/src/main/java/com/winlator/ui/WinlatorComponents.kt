@@ -1,10 +1,15 @@
 package com.winlator.ui
 
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -32,8 +36,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -52,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.winlator.R
+import com.winlator.math.Mathf
 import com.winlator.ui.theme.LocalDarkTheme
 import com.winlator.widget.SeekBar
 
@@ -232,17 +240,45 @@ fun WinlatorDropdown(
             onDismissRequest = { expanded = false },
         ) {
             items.forEachIndexed { index, item ->
-                DropdownMenuItem(
-                    text = { Text(item) },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
-                    },
-                    modifier = Modifier.controllerConfirm {
-                        expanded = false
-                        onSelect(index)
-                    },
-                )
+                key(index) {
+                    val isSelected = index == selectedIndex
+                    val itemShape = RoundedCornerShape(4.dp)
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    val itemFocused = itemInteraction.collectIsFocusedAsState().value
+                    val itemBackground = when {
+                        itemFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                        else -> Color.Transparent
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .background(itemBackground)
+                            .winlatorFocusRing(itemInteraction, itemShape)
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = null,
+                            ) {
+                                expanded = false
+                                onSelect(index)
+                            }
+                            .controllerConfirm {
+                                expanded = false
+                                onSelect(index)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            text = item,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
@@ -590,7 +626,7 @@ fun WinlatorCheckBoxRow(
     modifier: Modifier = Modifier,
     startPadding: Dp = 0.dp,
     enabled: Boolean = true,
-    rowClickable: Boolean = false,
+    rowClickable: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
@@ -610,11 +646,25 @@ fun WinlatorCheckBoxRow(
             .then(clickModifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-        )
+        if (rowClickable) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+            )
+        } else {
+            val checkboxInteraction = remember { MutableInteractionSource() }
+            Checkbox(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+                interactionSource = checkboxInteraction,
+                modifier = Modifier
+                    .clip(shape)
+                    .winlatorFocusRing(checkboxInteraction, shape, enabled)
+                    .controllerConfirm(enabled = enabled) { onCheckedChange(!checked) },
+            )
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
@@ -643,7 +693,10 @@ fun WinlatorRadioRow(
             .controllerConfirm { onClick() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        RadioButton(
+            selected = selected,
+            onClick = null,
+        )
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
@@ -662,11 +715,17 @@ fun WinlatorSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
+        modifier = modifier
+            .clip(shape)
+            .winlatorFocusRing(interactionSource, shape, enabled)
+            .controllerConfirm(enabled = enabled) { onCheckedChange(!checked) },
         enabled = enabled,
-        modifier = modifier,
+        interactionSource = interactionSource,
     )
 }
 
@@ -680,6 +739,8 @@ fun WinlatorChannelChip(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val removeInteraction = remember { MutableInteractionSource() }
+    val removeShape = RoundedCornerShape(4.dp)
     val isDark = LocalDarkTheme.current
     val background = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
     val border = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
@@ -702,7 +763,13 @@ fun WinlatorChannelChip(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .size(WinlatorDimens.IconSize)
-                .clickable(onClick = onRemove)
+                .clip(removeShape)
+                .winlatorFocusRing(removeInteraction, removeShape)
+                .clickable(
+                    interactionSource = removeInteraction,
+                    indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                    onClick = onRemove,
+                )
                 .controllerConfirm { onRemove() },
         )
     }
@@ -720,24 +787,112 @@ fun WinlatorSeekBar(
     step: Float = 1f,
     suffix: String = "",
 ) {
-    AndroidView(
-        factory = { context ->
-            SeekBar(context).apply {
-                setMinValue(valueRange.start)
-                setMaxValue(valueRange.endInclusive)
-                setStep(step)
-                setSuffix(suffix)
-                setValue(value)
-                setOnValueChangeListener { _, newValue -> onValueChange(newValue) }
-            }
-        },
-        update = { seekBar ->
-            if (!seekBar.isPressed && seekBar.getValue() != value) seekBar.setValue(value)
-        },
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentValue = rememberUpdatedState(value)
+    val currentStep = rememberUpdatedState(step)
+    val currentRange = rememberUpdatedState(valueRange)
+    val currentOnValueChange = rememberUpdatedState(onValueChange)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .wrapContentHeight(),
-    )
+            .wrapContentHeight()
+            .clip(shape)
+            .winlatorFocusRing(interactionSource, shape)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                val keyEvent = event.nativeKeyEvent
+                if (keyEvent.action == KeyEvent.ACTION_DOWN) {
+                    when (keyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            onValueChange(Mathf.roundTo(value - step, step).coerceIn(valueRange.start, valueRange.endInclusive))
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            onValueChange(Mathf.roundTo(value + step, step).coerceIn(valueRange.start, valueRange.endInclusive))
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            },
+    ) {
+        AndroidView(
+            factory = { context ->
+                SeekBar(context).apply {
+                    setMinValue(valueRange.start)
+                    setMaxValue(valueRange.endInclusive)
+                    setStep(step)
+                    setSuffix(suffix)
+                    setValue(value)
+                    setOnValueChangeListener { _, newValue -> onValueChange(newValue) }
+
+                    fun stepBy(direction: Float) {
+                        currentOnValueChange.value(
+                            Mathf.roundTo(currentValue.value + direction * currentStep.value, currentStep.value)
+                                .coerceIn(currentRange.value.start, currentRange.value.endInclusive)
+                        )
+                    }
+
+                    setOnKeyListener { _, _, event ->
+                        if (event.action == KeyEvent.ACTION_DOWN) {
+                            when (event.keyCode) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                    stepBy(-1f)
+                                    true
+                                }
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                    stepBy(1f)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else {
+                            false
+                        }
+                    }
+
+                    var joystickDirection = 0
+                    var lastJoystickStepTime = 0L
+                    val joystickRepeatIntervalMs = 200L
+
+                    setOnGenericMotionListener { _, event ->
+                        if (!(event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK))) {
+                            false
+                        } else {
+                            var direction = 0
+                            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+                            if (hatX <= -0.5f) direction = -1 else if (hatX >= 0.5f) direction = 1
+                            if (direction == 0) {
+                                val leftX = event.getAxisValue(MotionEvent.AXIS_X)
+                                val rightX = event.getAxisValue(MotionEvent.AXIS_Z)
+                                val stickX = if (Math.abs(leftX) >= Math.abs(rightX)) leftX else rightX
+                                if (stickX <= -0.5f) direction = -1 else if (stickX >= 0.5f) direction = 1
+                            }
+                            val now = event.eventTime
+                            if (direction == 0) {
+                                joystickDirection = 0
+                                lastJoystickStepTime = 0L
+                            } else if (direction != joystickDirection || now - lastJoystickStepTime >= joystickRepeatIntervalMs) {
+                                joystickDirection = direction
+                                lastJoystickStepTime = now
+                                stepBy(direction.toFloat())
+                            }
+                            true
+                        }
+                    }
+                }
+            },
+            update = { seekBar ->
+                if (!seekBar.isPressed && seekBar.getValue() != value) seekBar.setValue(value)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(),
+        )
+    }
 }
 
 /**
@@ -753,13 +908,18 @@ fun WinlatorSlider(
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
     Slider(
         value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
-        modifier = modifier,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .clip(shape)
+            .winlatorFocusRing(interactionSource, shape),
         colors = SliderDefaults.colors(
             thumbColor = MaterialTheme.colorScheme.primary,
             activeTrackColor = MaterialTheme.colorScheme.primary,
