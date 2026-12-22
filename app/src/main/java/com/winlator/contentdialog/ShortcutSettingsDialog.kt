@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,6 +76,7 @@ import com.winlator.ShortcutsFragment
 import com.winlator.box64.Box64PresetManager
 import com.winlator.container.Container
 import com.winlator.container.DXWrapperPicker
+import com.winlator.container.DXWrappers
 import com.winlator.container.GraphicsDriverPicker
 import com.winlator.container.GraphicsDrivers
 import com.winlator.container.Shortcut
@@ -222,20 +222,32 @@ class ShortcutSettingsDialog(
         // Graphics driver
         val oldGraphicsDriverConfig = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig)
         val selectedGraphicsDriver = shortcut.getExtra("graphicsDriver", shortcut.container.graphicsDriver)
-        val (graphicsDriverContainer, graphicsDriverPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = GraphicsDriverPicker(containerView, selectedGraphicsDriver, oldGraphicsDriverConfig)
-            containerView to picker
+        val vulkanDriverOptions = remember { GraphicsDrivers.getItems("Vulkan").toList() }
+        val openglDriverOptions = remember { GraphicsDrivers.getItems("OpenGL").toList() }
+        val graphicsDriverIdentifiers = remember { GraphicsDrivers.parseIdentifiers(selectedGraphicsDriver) }
+        val graphicsDriverConfigs = remember { GraphicsDrivers.parseConfigs(selectedGraphicsDriver, oldGraphicsDriverConfig) }
+        var vulkanDriverPosition by remember {
+            mutableStateOf(vulkanDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[0]) }.coerceAtLeast(0))
         }
+        var openglDriverPosition by remember {
+            mutableStateOf(openglDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[1]) }.coerceAtLeast(0))
+        }
+        val vulkanDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[0].toString() } }
+        val openglDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[1].toString() } }
 
         // DX wrapper
         val oldDXWrapperConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
         val selectedDXWrapper = shortcut.getExtra("dxwrapper", shortcut.container.dxWrapper)
-        val (dxWrapperContainer, dxWrapperPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = DXWrapperPicker(containerView, graphicsDriverPicker, selectedDXWrapper, oldDXWrapperConfig)
-            containerView to picker
+        val direct3DWrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.WINED3D), DXWrappers.getName(DXWrappers.DXVK)) }
+        val directX12WrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.VKD3D)) }
+        val parsedDXWrapper = remember { DXWrappers.parseIdentifier(selectedDXWrapper) }
+        val dxWrapperConfigs = remember { DXWrappers.parseConfigs(selectedDXWrapper, oldDXWrapperConfig) }
+        var direct3DWrapperPosition by remember {
+            mutableStateOf(direct3DWrapperOptions.indexOfFirst { it == DXWrappers.getName(parsedDXWrapper) }.coerceAtLeast(0))
         }
+        var directX12WrapperPosition by remember { mutableStateOf(0) }
+        val direct3DWrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[0].toString() } }
+        val directX12WrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[1].toString() } }
 
         // Audio driver
         val audioDriverIdentifier = shortcut.getExtra("audioDriver", shortcut.container.audioDriver)
@@ -369,10 +381,13 @@ class ShortcutSettingsDialog(
 
         fun onConfirm() {
             val enteredName = name.trim()
-            val graphicsDriver = graphicsDriverPicker.graphicsDriver
-            val dxWrapper = dxWrapperPicker.getDXWrapper()
-            val dxWrapperConfig = dxWrapperPicker.getDXWrapperConfig()
-            val graphicsDriverConfig = graphicsDriverPicker.graphicsDriverConfig
+            val graphicsDriver = listOf(
+                StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]),
+                StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]),
+            ).joinToString(",")
+            val dxWrapper = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+            val dxWrapperConfig = "${direct3DWrapperConfigAnchor.tag}|${directX12WrapperConfigAnchor.tag}"
+            val graphicsDriverConfig = "${vulkanDriverConfigAnchor.tag}|${openglDriverConfigAnchor.tag}"
             val audioDriverConfig = audioDriverConfigAnchor.tag.toString()
             val audioDriver = StringUtils.parseIdentifier(audioDriverOptions[audioDriverPosition])
             val screenSize = getScreenSize()
@@ -577,7 +592,28 @@ class ShortcutSettingsDialog(
                                         }
 
                                         FieldLabel(context.getString(R.string.graphics_driver))
-                                        AndroidViewWrap(graphicsDriverContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Vulkan",
+                                                options = vulkanDriverOptions,
+                                                selectedIndex = vulkanDriverPosition,
+                                                onSelected = { vulkanDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), vulkanDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "OpenGL",
+                                                options = openglDriverOptions,
+                                                selectedIndex = openglDriverPosition,
+                                                onSelected = { openglDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]), openglDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         Row(
                                             Modifier.fillMaxWidth(),
@@ -590,7 +626,33 @@ class ShortcutSettingsDialog(
                                                 onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
                                             )
                                         }
-                                        AndroidViewWrap(dxWrapperContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Direct3D",
+                                                options = direct3DWrapperOptions,
+                                                selectedIndex = direct3DWrapperPosition,
+                                                onSelected = { index ->
+                                                    val newId = DXWrappers.parseIdentifier(direct3DWrapperOptions[index])
+                                                    val oldId = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+                                                    if (newId != oldId) direct3DWrapperConfigAnchor.tag = ""
+                                                    direct3DWrapperPosition = index
+                                                },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), direct3DWrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "DirectX 12",
+                                                options = directX12WrapperOptions,
+                                                selectedIndex = directX12WrapperPosition,
+                                                onSelected = { directX12WrapperPosition = it },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(directX12WrapperOptions[directX12WrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), directX12WrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         FieldLabel(context.getString(R.string.audio_driver))
                                         Row(
@@ -859,5 +921,36 @@ class ShortcutSettingsDialog(
             }
         }
         return options
+    }
+}
+
+@Composable
+internal fun DriverSelectionCell(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    onOpenConfig: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        FieldLabel(label)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DropdownSelector(
+                options = options,
+                selectedIndex = selectedIndex,
+                onSelected = onSelected,
+                modifier = Modifier.weight(1f),
+            )
+            WinlatorActionIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = null,
+                onClick = onOpenConfig,
+            )
+        }
     }
 }

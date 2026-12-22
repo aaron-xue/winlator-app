@@ -70,7 +70,7 @@ public class DXWrapperPicker {
         return dxwrapperConfig.toString();
     }
 
-    private static void showDXWrapperConfigDialog(String dxwrapper, String graphicsDriver, View anchor) {
+    public static void showDXWrapperConfigDialog(String dxwrapper, String graphicsDriver, View anchor) {
         switch (dxwrapper) {
             case DXWrappers.DXVK:
                 (new DXVKConfigDialog(graphicsDriver, anchor)).show();
