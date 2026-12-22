@@ -35,19 +35,25 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -62,6 +68,7 @@ import com.winlator.R
 import com.winlator.math.Mathf
 import com.winlator.ui.theme.LocalDarkTheme
 import com.winlator.widget.SeekBar
+import kotlinx.coroutines.launch
 
 /**
  * WinNative 风格统一设计尺寸。所有通用组件都应基于这些值，保证界面精致且一致。
@@ -286,6 +293,9 @@ fun WinlatorDropdown(
 
 /**
  * 标准单行输入框：40dp 高、8dp 圆角、表面色 + 边框，与 WinlatorDropdown 尺寸一致。
+ *
+ * 手柄交互：方向键导航使其高亮时仅显示焦点描边，不获取输入焦点、不弹出输入法；
+ * 按 A 键进入编辑态并弹出输入法，按 B 键退出编辑态（隐藏输入法）但仍保持高亮。
  */
 @Composable
 fun WinlatorTextField(
@@ -298,40 +308,106 @@ fun WinlatorTextField(
     enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
-    val interactionSource = remember { MutableInteractionSource() }
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        modifier = modifier
-            .height(WinlatorDimens.ControlHeight)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .winlatorFocusRing(interactionSource, shape, enabled)
-            .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
-        singleLine = singleLine,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = keyboardOptions,
-        decorationBox = { innerTextField ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty() && placeholder != null) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                innerTextField()
-            }
-        },
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val fieldFocusRequester = remember { FocusRequester() }
+    val textStyle = MaterialTheme.typography.bodyMedium.copy(
+        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
+
+    var editing by remember { mutableStateOf(false) }
+
+    if (editing && enabled) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val inputFocusRequester = remember { FocusRequester() }
+        var focusedOnce by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            inputFocusRequester.requestFocusWhenReady()
+            keyboard?.show()
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = modifier
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape, enabled)
+                .focusRequester(inputFocusRequester)
+                .onFocusChanged { focusState ->
+                    // 编辑态首次组合时字段尚未聚焦，onFocusChanged 会立即回调一次
+                    // isFocused=false；这里仅在“曾经聚焦过之后丢失焦点”时才退出编辑态，
+                    // 避免进入编辑态的瞬间又被立即打回非编辑态。
+                    if (focusState.isFocused) focusedOnce = true
+                    else if (focusedOnce) editing = false
+                }
+                .controllerBack {
+                    keyboard?.hide()
+                    editing = false
+                    scope.launch { fieldFocusRequester.requestFocusWhenReady() }
+                }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            singleLine = singleLine,
+            textStyle = textStyle,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = keyboardOptions,
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+    } else {
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            modifier = modifier
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape, enabled)
+                .then(if (enabled) Modifier.focusRequester(fieldFocusRequester) else Modifier)
+                .then(
+                    if (enabled) Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { editing = true },
+                    ) else Modifier,
+                )
+                .then(if (enabled) Modifier.controllerConfirm { editing = true } else Modifier)
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty() && placeholder != null) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = value,
+                    style = textStyle,
+                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**
