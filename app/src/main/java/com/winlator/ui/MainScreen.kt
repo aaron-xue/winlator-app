@@ -275,6 +275,16 @@ private fun NavigationPanel(
             itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
         }
 
+        val focusLeftRequest = SettingsPaneFocusBridge.focusLeftRequest.value
+        LaunchedEffect(focusLeftRequest) {
+            if (focusLeftRequest > 0) {
+                val index = settingsNavItems.indexOfFirst { it.id == selectedItemId }
+                if (index >= 0) {
+                    itemFocusRequesters[index].requestFocusWhenReady(inputModeManager = inputModeManager)
+                }
+            }
+        }
+
         Spacer(Modifier.height(navBottomInset))
     }
 }
@@ -339,6 +349,7 @@ private fun NavigationItem(
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .controllerConfirm { onClick() }
+            .controllerRight { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

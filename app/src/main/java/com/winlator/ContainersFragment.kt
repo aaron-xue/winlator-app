@@ -27,10 +27,6 @@ class ContainersFragment : Fragment() {
     private lateinit var preloaderDialog: PreloaderDialog
     private var containers by mutableStateOf<List<Container>>(emptyList())
 
-    // 由 SettingsActivity 在导航时设置：用户按 A 键确认「容器」菜单项后为 true，
-    // 进入右侧内容时自动聚焦第一个「新建容器」卡片；初始进入时保持 false，焦点留在左侧菜单。
-    var focusFirstItem = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preloaderDialog = PreloaderDialog(requireActivity())
@@ -60,7 +56,6 @@ class ContainersFragment : Fragment() {
                         onDuplicate = ::duplicateContainer,
                         onRemove = ::removeContainer,
                         onInfo = { StorageInfoDialog(requireActivity(), it).show() },
-                        focusFirstItem = focusFirstItem,
                     )
                 }
             }

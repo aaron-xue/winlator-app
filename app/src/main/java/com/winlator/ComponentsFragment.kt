@@ -27,13 +27,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +52,8 @@ import com.winlator.core.GeneralComponents
 import com.winlator.core.MmkvPreferences
 import com.winlator.core.Network
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
@@ -239,6 +245,14 @@ private fun ComponentsScreen(
     val remoteNotInstalled = remote.filter { item -> installed.none { it.equals(item.displayName, ignoreCase = true) } }
 
     Box(Modifier.fillMaxSize()) {
+        val firstItemFocus = remember { FocusRequester() }
+        val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+        LaunchedEffect(focusRightRequest) {
+            if (focusRightRequest > 0) {
+                firstItemFocus.requestFocusWhenReady()
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -252,11 +266,12 @@ private fun ComponentsScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                types.forEach { type ->
+                types.forEachIndexed { index, type ->
                     TypeChip(
                         title = typeDisplayName(type),
                         selected = type == currentType,
                         onClick = { onTypeSelected(type) },
+                        focusRequester = if (index == 0) firstItemFocus else null,
                     )
                 }
             }
@@ -295,7 +310,7 @@ private fun ComponentsScreen(
 }
 
 @Composable
-private fun TypeChip(title: String, selected: Boolean, onClick: () -> Unit) {
+private fun TypeChip(title: String, selected: Boolean, onClick: () -> Unit, focusRequester: FocusRequester? = null) {
     val shape = RoundedCornerShape(16.dp)
     Text(
         text = title,
@@ -306,6 +321,7 @@ private fun TypeChip(title: String, selected: Boolean, onClick: () -> Unit) {
             .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
             .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
             .clickable(onClick = onClick)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

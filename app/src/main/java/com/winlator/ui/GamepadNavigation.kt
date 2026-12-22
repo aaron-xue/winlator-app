@@ -162,6 +162,21 @@ object GamepadDispatcher {
 }
 
 /**
+ * 设置界面左右分栏的焦点桥接。
+ *
+ * 左侧导航栏位于 Activity 根 ComposeView，右侧内容区是各 Fragment 自己的 ComposeView
+ * （包裹在 AndroidView 内），两棵 Compose 焦点树互相独立，无法通过 focusProperties 直接
+ * 跨分栏跳转，因此用全局 Snapshot 状态作为信号：一侧在信号递增时主动请求焦点。
+ */
+object SettingsPaneFocusBridge {
+    /** 递增时，右侧内容区请求聚焦第一个可交互元素。 */
+    val focusRightRequest = mutableStateOf(0)
+
+    /** 递增时，左侧导航栏请求聚焦当前选中的菜单项。 */
+    val focusLeftRequest = mutableStateOf(0)
+}
+
+/**
  * 手柄「A」键触发点击（参考 DroidDeck 的 controllerConfirm）。
  *
  * Compose 默认只把 DPAD_CENTER / ENTER / SPACE 映射为点击，手柄 A 键（KEYCODE_BUTTON_A）
@@ -174,6 +189,22 @@ fun Modifier.controllerConfirm(enabled: Boolean = true, onClick: () -> Unit): Mo
         false
     } else {
         if (enabled && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) onClick()
+        true
+    }
+}
+
+/**
+ * 手柄「右方向键」触发回调（参考 controllerConfirm）。
+ *
+ * 用于设置界面左右分栏：左侧导航栏项获得焦点时，按右方向键直接跳转到右侧内容区，
+ * 与手柄 A 键确认一致，避免必须按 A 键才能进入右侧。
+ */
+fun Modifier.controllerRight(enabled: Boolean = true, onRight: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    val keyEvent = event.nativeKeyEvent
+    if (keyEvent.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+        false
+    } else {
+        if (enabled && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) onRight()
         true
     }
 }

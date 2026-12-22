@@ -37,11 +37,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
@@ -82,6 +86,8 @@ import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.WinlatorVerticalDivider
@@ -839,6 +845,14 @@ private fun SettingsScreen(
     onConfirm: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
+        val firstItemFocus = remember { FocusRequester() }
+        val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+        LaunchedEffect(focusRightRequest) {
+            if (focusRightRequest > 0) {
+                firstItemFocus.requestFocusWhenReady()
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -855,6 +869,7 @@ private fun SettingsScreen(
                     onValueChange = onCursorSpeedChange,
                     valueRange = 10f..200f,
                     suffix = "%",
+                    modifier = Modifier.focusRequester(firstItemFocus),
                 )
 
                 Row(Modifier.fillMaxWidth()) {

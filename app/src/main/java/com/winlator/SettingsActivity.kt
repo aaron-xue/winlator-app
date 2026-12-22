@@ -2,7 +2,9 @@ package com.winlator
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MenuItem
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Row
@@ -24,15 +26,13 @@ import com.winlator.contentdialog.AboutDialog
 import com.winlator.core.AppUtils
 import com.winlator.ui.MainScreen
 import com.winlator.ui.ProvideGamepadState
+import com.winlator.ui.SettingsPaneFocusBridge
 import com.winlator.ui.theme.WinlatorTheme
 
 class SettingsActivity : BaseActivity() {
     private var editInputControls = false
     private var selectedProfileId = 0
     private var selectedMenuItemId by mutableStateOf(R.id.menu_item_containers)
-    // 用户在左侧导航栏按 A 键确认「容器」菜单项时为 true，用于让右侧内容聚焦第一个元素；
-    // 初始进入（onContentReady）直接调用 navigate，不走 onNavigate 包装，该标志保持 false。
-    private var focusFirstItemOnNavigate = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppUtils.setActivityTheme(this)
@@ -54,7 +54,7 @@ class SettingsActivity : BaseActivity() {
                         selectedItemId = selectedMenuItemId,
                         showSettings = true,
                         onNavigate = { itemId ->
-                            focusFirstItemOnNavigate = (itemId == R.id.menu_item_containers)
+                            SettingsPaneFocusBridge.focusRightRequest.value++
                             navigate(itemId)
                         },
                         onToolbarReady = { toolbar ->
@@ -111,6 +111,12 @@ class SettingsActivity : BaseActivity() {
     }
 
     fun navigate(itemId: Int) {
+        // 已在目标页面时无需重建 Fragment（例如左右分栏跳转时重选当前项），
+        // 此时依赖 SettingsPaneFocusBridge 让右侧内容重新聚焦第一个元素即可。
+        if (itemId != R.id.menu_item_about && itemId == selectedMenuItemId && currentFragment != null) {
+            return
+        }
+
         val fragmentManager = supportFragmentManager
         if (fragmentManager.backStackEntryCount > 0) {
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
@@ -118,17 +124,29 @@ class SettingsActivity : BaseActivity() {
 
         selectedMenuItemId = itemId
         when (itemId) {
-            R.id.menu_item_containers -> {
-                val fragment = ContainersFragment()
-                fragment.focusFirstItem = focusFirstItemOnNavigate
-                showFragment(fragment)
-            }
+            R.id.menu_item_containers -> showFragment(ContainersFragment())
             R.id.menu_item_input_controls -> showFragment(InputControlsFragment(selectedProfileId))
             R.id.menu_item_components -> showFragment(ComponentsFragment())
             R.id.menu_item_settings -> showFragment(SettingsFragment())
             R.id.menu_item_about -> AboutDialog(this).show()
         }
-        focusFirstItemOnNavigate = false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // 左右分栏：焦点在右侧内容区时，按左方向键（十字键/摇杆）返回左侧菜单。
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            val container = findViewById<View>(R.id.FLFragmentContainer)
+            if (container != null && container.hasFocus()) {
+                // 先交给 Compose 尝试向左移动焦点，仅在左侧边缘（moveFocus 失败）时才跨回菜单，
+                // 保留内容区内部（如容器网格）的左方向导航。
+                if (!super.dispatchKeyEvent(event)) {
+                    SettingsPaneFocusBridge.focusLeftRequest.value++
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun onHomeClicked() {

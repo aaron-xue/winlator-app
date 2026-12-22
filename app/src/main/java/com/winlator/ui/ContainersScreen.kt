@@ -61,11 +61,11 @@ fun ContainersScreen(
     onDuplicate: (Container) -> Unit,
     onRemove: (Container) -> Unit,
     onInfo: (Container) -> Unit,
-    focusFirstItem: Boolean = false,
 ) {
     val firstCardFocus = remember { FocusRequester() }
-    LaunchedEffect(focusFirstItem) {
-        if (focusFirstItem) {
+    val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+    LaunchedEffect(focusRightRequest) {
+        if (focusRightRequest > 0) {
             firstCardFocus.requestFocusWhenReady()
         }
     }

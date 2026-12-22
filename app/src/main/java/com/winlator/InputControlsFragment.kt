@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +63,8 @@ import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.theme.WinlatorTheme
@@ -340,6 +345,14 @@ private fun InputControlsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val firstItemFocus = remember { FocusRequester() }
+        val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+        LaunchedEffect(focusRightRequest) {
+            if (focusRightRequest > 0) {
+                firstItemFocus.requestFocusWhenReady()
+            }
+        }
+
         WinlatorCard {
             WinlatorGroupTitle(stringResource(R.string.profile))
 
@@ -351,6 +364,7 @@ private fun InputControlsScreen(
                 onEditProfile = onEditProfile,
                 onDuplicateProfile = onDuplicateProfile,
                 onRemoveProfile = onRemoveProfile,
+                focusRequester = firstItemFocus,
             )
         }
 
@@ -498,6 +512,7 @@ private fun ProfileRow(
     onEditProfile: () -> Unit,
     onDuplicateProfile: () -> Unit,
     onRemoveProfile: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     val placeholder = "-- ${stringResource(R.string.select_profile)} --"
 
@@ -514,7 +529,9 @@ private fun ProfileRow(
             onSelect = { index ->
                 onProfileSelected(if (index == 0) null else profiles[index - 1])
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(
+                if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+            ),
         )
 
         Row(

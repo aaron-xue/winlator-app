@@ -2,6 +2,7 @@ package com.winlator.contentdialog
 
 import android.app.Dialog
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -45,13 +46,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +105,7 @@ import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.SettingsPaneFocusBridge
 import com.winlator.ui.controllerBack
 import com.winlator.ui.controllerConfirm
 import com.winlator.ui.theme.WinlatorTheme
@@ -458,6 +464,7 @@ class ShortcutSettingsDialog(
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
+                val focusManager = LocalFocusManager.current
                 val sections = listOf(
                     context.getString(R.string.general) to Icons.Outlined.Tune,
                     context.getString(R.string.win_components) to Icons.Outlined.Extension,
@@ -466,8 +473,22 @@ class ShortcutSettingsDialog(
                 )
 
                 val sectionContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    val focusManager = LocalFocusManager.current
                     Box(
                         contentModifier
+                            .onKeyEvent { event ->
+                                val keyEvent = event.nativeKeyEvent
+                                if (keyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
+                                    keyEvent.action == KeyEvent.ACTION_DOWN &&
+                                    keyEvent.repeatCount == 0) {
+                                    if (!focusManager.moveFocus(FocusDirection.Left)) {
+                                        SettingsPaneFocusBridge.focusLeftRequest.value++
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
@@ -736,7 +757,10 @@ class ShortcutSettingsDialog(
                             selectedIndex = selectedSection,
                             onSelected = {
                                 selectedSection = it
-                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                }
                             },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
@@ -748,7 +772,10 @@ class ShortcutSettingsDialog(
                             selectedIndex = selectedSection,
                             onSelected = {
                                 selectedSection = it
-                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Right)
+                                }
                             },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )

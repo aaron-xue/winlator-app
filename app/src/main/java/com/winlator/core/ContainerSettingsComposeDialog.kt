@@ -3,6 +3,7 @@ package com.winlator.core
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -58,17 +59,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -111,7 +117,9 @@ import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.SettingsPaneFocusBridge
 import com.winlator.ui.controllerConfirm
+import com.winlator.ui.controllerRight
 import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.ui.winlatorFocusRing
@@ -705,6 +713,7 @@ class ContainerSettingsComposeDialog(
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
+                val focusManager = LocalFocusManager.current
                 val sections = listOf(
                     context.getString(R.string.general) to Icons.Outlined.Tune,
                     context.getString(R.string.wine_configuration) to Icons.Outlined.Science,
@@ -715,8 +724,22 @@ class ContainerSettingsComposeDialog(
                 )
 
                 val sectionContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    val focusManager = LocalFocusManager.current
                     Box(
                         contentModifier
+                            .onKeyEvent { event ->
+                                val keyEvent = event.nativeKeyEvent
+                                if (keyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
+                                    keyEvent.action == KeyEvent.ACTION_DOWN &&
+                                    keyEvent.repeatCount == 0) {
+                                    if (!focusManager.moveFocus(FocusDirection.Left)) {
+                                        SettingsPaneFocusBridge.focusLeftRequest.value++
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
@@ -983,7 +1006,10 @@ class ContainerSettingsComposeDialog(
                             selectedIndex = selectedSection,
                             onSelected = {
                                 selectedSection = it
-                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                }
                             },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
@@ -995,7 +1021,10 @@ class ContainerSettingsComposeDialog(
                             selectedIndex = selectedSection,
                             onSelected = {
                                 selectedSection = it
-                                if (it == 0) scope.launch { runCatching { firstContentFocus.requestFocus() } }
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Right)
+                                }
                             },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )
@@ -1707,6 +1736,13 @@ internal fun Sidebar(
     LaunchedEffect(Unit) {
         itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
     }
+
+    val focusLeftRequest = SettingsPaneFocusBridge.focusLeftRequest.value
+    LaunchedEffect(focusLeftRequest) {
+        if (focusLeftRequest > 0) {
+            itemFocusRequesters[selectedIndex].requestFocusWhenReady(inputModeManager = inputModeManager)
+        }
+    }
 }
 
 @Composable
@@ -1737,6 +1773,7 @@ internal fun SidebarItem(
             }
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .controllerConfirm { onClick() }
+            .controllerRight { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
