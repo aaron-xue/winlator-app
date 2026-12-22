@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -250,8 +251,13 @@ fun Modifier.controllerMenu(enabled: Boolean = true, onClick: () -> Unit): Modif
 
 /**
  * 手柄「B」键 / 系统返回键触发返回（参考 DroidDeck 的 controllerBack）。
+ *
+ * 使用 [onKeyEvent]（向上冒泡阶段）而非 [onPreviewKeyEvent]（向下捕获阶段）。捕获阶段会从
+ * 焦点节点的根祖先开始分发，导致对话框根节点包裹的返回拦截总是先于子控件执行，无论焦点在
+ * 哪里按 B 都会直接关闭界面。冒泡阶段则由焦点节点自身先处理：子控件（如输入框编辑态）消费
+ * B 键后事件不会继续上传，根节点便不会误关闭；仅当没有子控件消费时才回退到根节点执行返回。
  */
-fun Modifier.controllerBack(onBack: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+fun Modifier.controllerBack(onBack: () -> Unit): Modifier = onKeyEvent { event ->
     val keyEvent = event.nativeKeyEvent
     if (keyEvent.keyCode != KeyEvent.KEYCODE_BUTTON_B && keyEvent.keyCode != KeyEvent.KEYCODE_BACK) {
         false

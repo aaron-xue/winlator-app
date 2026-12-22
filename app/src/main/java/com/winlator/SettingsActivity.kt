@@ -133,13 +133,14 @@ class SettingsActivity : BaseActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // 左右分栏：焦点在右侧内容区时，按左方向键（十字键/摇杆）返回左侧菜单。
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+        // 左右分栏：焦点在右侧内容区时，按左方向键（十字键/摇杆）或 B 键/返回键返回左侧菜单。
+        val isLeftKey = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        val isBackKey = event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && (isLeftKey || isBackKey)) {
             val container = findViewById<View>(R.id.FLFragmentContainer)
             if (container != null && container.hasFocus()) {
-                // 先交给 Compose 尝试向左移动焦点，仅在左侧边缘（moveFocus 失败）时才跨回菜单，
-                // 保留内容区内部（如容器网格）的左方向导航。
+                // 先交给 Compose 处理：左方向键在内容区内部继续向左移动焦点（仅在左侧边缘才跨回菜单），
+                // B 键则先让输入框等子控件消费（如退出编辑态），未消费时才跨回菜单。
                 if (!super.dispatchKeyEvent(event)) {
                     SettingsPaneFocusBridge.focusLeftRequest.value++
                 }

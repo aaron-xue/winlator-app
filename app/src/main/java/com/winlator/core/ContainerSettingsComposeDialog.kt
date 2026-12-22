@@ -729,13 +729,20 @@ class ContainerSettingsComposeDialog(
                         contentModifier
                             .onKeyEvent { event ->
                                 val keyEvent = event.nativeKeyEvent
-                                if (keyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
-                                    keyEvent.action == KeyEvent.ACTION_DOWN &&
-                                    keyEvent.repeatCount == 0) {
-                                    if (!focusManager.moveFocus(FocusDirection.Left)) {
-                                        SettingsPaneFocusBridge.focusLeftRequest.value++
+                                if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                                    when (keyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                            if (!focusManager.moveFocus(FocusDirection.Left)) {
+                                                SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            }
+                                            true
+                                        }
+                                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                                            SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            true
+                                        }
+                                        else -> false
                                     }
-                                    true
                                 } else {
                                     false
                                 }
