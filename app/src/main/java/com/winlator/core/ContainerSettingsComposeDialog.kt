@@ -104,8 +104,10 @@ import com.winlator.container.GraphicsDrivers
 import com.winlator.contentdialog.AddEnvVarDialog
 import com.winlator.contentdialog.AudioDriverConfigDialog
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.VortekConfigDialog
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorDimens
@@ -122,6 +124,7 @@ import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.SettingsPaneFocusBridge
 import com.winlator.ui.controllerConfirm
 import com.winlator.ui.controllerRight
+import com.winlator.ui.controllerY
 import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.ui.winlatorFocusRing
@@ -643,7 +646,7 @@ class ContainerSettingsComposeDialog(
                 saveWineRegistryKeys(c)
 
                 val requireRestart = graphicsDriver == GraphicsDrivers.VORTEK && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig)
-                if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
+                if (requireRestart) ComposeConfirmDialog.show(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
 
                 onClose()
             } else {
@@ -692,6 +695,7 @@ class ContainerSettingsComposeDialog(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .controllerY { onConfirm() }
         ) {
             Column(
                 Modifier
@@ -720,11 +724,17 @@ class ContainerSettingsComposeDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    WinlatorFilledButton(
-                        text = context.getString(R.string.ok),
-                        onClick = { onConfirm() },
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(end = 8.dp),
-                    )
+                    ) {
+                        GamepadKeyHint("Y")
+                        WinlatorFilledButton(
+                            text = context.getString(R.string.ok),
+                            onClick = { onConfirm() },
+                        )
+                    }
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600

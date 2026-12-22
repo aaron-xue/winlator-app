@@ -24,9 +24,11 @@ import com.winlator.core.MmkvPreferences
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.AboutDialog
 import com.winlator.core.AppUtils
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.MainScreen
 import com.winlator.ui.ProvideGamepadState
 import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.theme.WinlatorTheme
 
 class SettingsActivity : BaseActivity() {
@@ -73,18 +75,37 @@ class SettingsActivity : BaseActivity() {
                             )
                         },
                         toolbarAction = {
-                            if (selectedMenuItemId == R.id.menu_item_components) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(end = 8.dp),
-                                ) {
-                                    RefreshButton(onClick = {
-                                        (currentFragment as? ComponentsFragment)?.refresh()
-                                    })
-                                    Spacer(Modifier.width(8.dp))
-                                    InstallFromFileButton(onClick = {
-                                        (currentFragment as? ComponentsFragment)?.installFromFile()
-                                    })
+                            when (selectedMenuItemId) {
+                                R.id.menu_item_components -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        GamepadKeyHint("X")
+                                        Spacer(Modifier.width(6.dp))
+                                        RefreshButton(onClick = {
+                                            (currentFragment as? ComponentsFragment)?.refresh()
+                                        })
+                                        Spacer(Modifier.width(8.dp))
+                                        GamepadKeyHint("Y")
+                                        Spacer(Modifier.width(6.dp))
+                                        InstallFromFileButton(onClick = {
+                                            (currentFragment as? ComponentsFragment)?.installFromFile()
+                                        })
+                                    }
+                                }
+                                R.id.menu_item_settings -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        GamepadKeyHint("Y")
+                                        Spacer(Modifier.width(6.dp))
+                                        WinlatorFilledButton(
+                                            text = getString(R.string.ok),
+                                            onClick = { (currentFragment as? SettingsFragment)?.onConfirm() },
+                                        )
+                                    }
                                 }
                             }
                         },

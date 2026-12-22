@@ -50,6 +50,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.winlator.core.MmkvPreferences
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.TextPromptDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
@@ -183,7 +184,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         val context = requireContext()
         val profile = currentProfile
         if (profile != null) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_duplicate_this_profile) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_duplicate_this_profile) {
                 currentProfile = manager.duplicateProfile(profile)
                 profiles = manager.getProfiles()
                 controllers = loadControllers()
@@ -196,7 +197,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         val context = requireContext()
         val profile = currentProfile
         if (profile != null) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_profile) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_profile) {
                 manager.removeProfile(profile)
                 currentProfile = null
                 profiles = manager.getProfiles()
@@ -246,7 +247,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
                 val items = content.split("\n").toTypedArray()
                 ContentDialog.showSelectionList(activity, R.string.import_profile, items, true) { positions ->
                     if (positions.isNotEmpty()) {
-                        ContentDialog.confirm(activity, R.string.do_you_want_to_download_the_selected_profiles) {
+                        ComposeConfirmDialog.show(activity, R.string.do_you_want_to_download_the_selected_profiles) {
                             downloadSelectedProfiles(items, positions)
                         }
                     }
@@ -293,7 +294,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     }
 
     private fun removeController(controller: ExternalController) {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_controller) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_controller) {
             currentProfile?.removeController(controller)
             currentProfile?.save()
             controllers = loadControllers()

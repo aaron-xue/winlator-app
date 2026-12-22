@@ -48,10 +48,12 @@ import com.winlator.core.DropdownSelector
 import com.winlator.core.FieldLabel
 import com.winlator.core.GeneralComponents
 import com.winlator.core.MmkvPreferences
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.controllerBack
+import com.winlator.ui.controllerY
 import com.winlator.ui.theme.WinlatorTheme
 
 abstract class ComposeConfigDialog(
@@ -139,7 +141,8 @@ private fun ConfigDialogScaffold(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .controllerBack(onBack = onClose),
+            .controllerBack(onBack = onClose)
+            .controllerY(enabled = showConfirmButton) { onConfirm() },
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -165,11 +168,16 @@ private fun ConfigDialogScaffold(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (showConfirmButton) {
-                    WinlatorFilledButton(
-                        text = context.getString(R.string.ok),
-                        onClick = onConfirm,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(end = 8.dp),
-                    )
+                    ) {
+                        GamepadKeyHint("Y", modifier = Modifier.padding(end = 6.dp))
+                        WinlatorFilledButton(
+                            text = context.getString(R.string.ok),
+                            onClick = onConfirm,
+                        )
+                    }
                 }
             }
             if (scrollableContent) {

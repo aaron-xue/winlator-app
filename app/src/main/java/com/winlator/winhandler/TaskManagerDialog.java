@@ -21,6 +21,7 @@ import android.widget.TextView;
 import com.winlator.R;
 import com.winlator.XServerDisplayActivity;
 import com.winlator.contentdialog.ContentDialog;
+import com.winlator.contentdialog.ComposeConfirmDialog;
 import com.winlator.core.BatteryUtils;
 import com.winlator.core.CPUStatus;
 import com.winlator.core.ProcessHelper;
@@ -199,7 +200,7 @@ public class TaskManagerDialog extends ContentDialog implements OnGetProcessInfo
                     dismiss();
                     break;
                 case R.id.menu_item_end_process:
-                    ContentDialog.confirm(activity, R.string.do_you_want_to_end_this_process, () -> {
+                    ComposeConfirmDialog.show(activity, R.string.do_you_want_to_end_this_process, () -> {
                         winHandler.killProcess(null, processInfo.pid);
                     });
                     break;

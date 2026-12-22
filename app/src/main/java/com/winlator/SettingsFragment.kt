@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,9 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -60,6 +56,7 @@ import com.winlator.box64.Box64Preset
 import com.winlator.box64.Box64PresetManager
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.GamepadPlayerConfigDialog
 import com.winlator.contentdialog.SoundFontTestDialog
 import com.winlator.contentdialog.WineDebugChannelsDialog
@@ -87,6 +84,7 @@ import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.controllerY
 import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.WinlatorTextField
@@ -422,7 +420,7 @@ class SettingsFragment : Fragment() {
         }
         val source = File(GeneralComponents.getComponentDir(GeneralComponents.Type.SOUNDFONT, context), "$identifier.sf2")
         if (source.exists()) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_component_version) {
                 FileUtils.delete(source)
                 loadSoundFont()
             }
@@ -472,7 +470,7 @@ class SettingsFragment : Fragment() {
             AppUtils.showToast(context, R.string.you_cannot_remove_this_preset)
             return
         }
-        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_preset) {
+        ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_preset) {
             Box64PresetManager.removePreset(context, presetId)
             loadBox64Presets()
         }
@@ -539,7 +537,7 @@ class SettingsFragment : Fragment() {
     }
 
     private fun resetGamepadPlayerConfigs() {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_reset_configurations) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_reset_configurations) {
             for (anchor in gamepadPlayerAnchors) anchor.tag = ""
         }
     }
@@ -648,14 +646,14 @@ class SettingsFragment : Fragment() {
         val context = requireContext()
         val wineInfo = wineInfos.getOrNull(wineVersionIndex) ?: return
         if (wineInfo != WineInfo.MAIN_WINE_INFO) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_wine_version) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_wine_version) {
                 removeInstalledWine(wineInfo) { loadWineVersions() }
             }
         }
     }
 
     private fun reinstallSystemFiles() {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_reinstall_system_files) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_reinstall_system_files) {
             RootFSInstaller.install(requireActivity() as BaseActivity)
         }
     }
@@ -705,7 +703,7 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun onConfirm() {
+    fun onConfirm() {
         val editor = preferences.edit()
         editor.putString("soundfont", soundFontItems.getOrNull(soundFontIndex) ?: "")
         editor.putString("box64_version", StringUtils.parseIdentifier(box64VersionItems.getOrNull(box64VersionIndex)))
@@ -844,7 +842,7 @@ private fun SettingsScreen(
     onReinstallSystemFiles: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().controllerY { onConfirm() }) {
         val firstItemFocus = remember { FocusRequester() }
         val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
         LaunchedEffect(focusRightRequest) {
@@ -1066,16 +1064,6 @@ private fun SettingsScreen(
                     onClick = onReinstallSystemFiles,
                 )
             }
-        }
-
-        FloatingActionButton(
-            onClick = onConfirm,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-        ) {
-            Icon(painterResource(R.drawable.icon_confirm), contentDescription = null, tint = Color.White)
         }
     }
 }

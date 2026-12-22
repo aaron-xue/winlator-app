@@ -40,6 +40,7 @@ import com.winlator.container.Shortcut;
 import com.winlator.contentdialog.ActiveWindowsDialog;
 import com.winlator.contentdialog.AudioDriverConfigDialog;
 import com.winlator.contentdialog.ContentDialog;
+import com.winlator.contentdialog.ComposeConfirmDialog;
 import com.winlator.contentdialog.DXVKConfigDialog;
 import com.winlator.contentdialog.DebugDialog;
 import com.winlator.contentdialog.TurnipConfigDialog;
@@ -376,7 +377,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         AppUtils.showToast(XServerDisplayActivity.this, R.string.no_profile_selected);
                         return;
                     }
-                    ContentDialog.confirm(XServerDisplayActivity.this, R.string.do_you_want_to_remove_this_profile, () -> {
+                    ComposeConfirmDialog.show(XServerDisplayActivity.this, R.string.do_you_want_to_remove_this_profile, () -> {
                         removeScreenEffectProfile(screenEffectProfile);
                         drawerRevealController.notifyScreenEffectChanged();
                     });

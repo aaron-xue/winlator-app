@@ -10,9 +10,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import com.winlator.R
 import com.winlator.math.Mathf
 import com.winlator.ui.theme.LocalDarkTheme
@@ -658,6 +661,90 @@ fun GamepadKeyHint(
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
         )
+    }
+}
+
+/**
+ * 通用确认对话框（对应 Java 版 ContentDialog.confirm）：
+ * 样式参考「添加快捷方式」弹窗，取消按钮绑定手柄 B 键、确定按钮绑定手柄 A 键，并显示按键提示徽标。
+ */
+@Composable
+fun WinlatorConfirmDialog(
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    confirmText: String = stringResource(R.string.ok),
+    cancelText: String = stringResource(R.string.cancel),
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        WinlatorConfirmDialogContent(
+            message = message,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            modifier = modifier,
+            title = title,
+            confirmText = confirmText,
+            cancelText = cancelText,
+        )
+    }
+}
+
+/**
+ * 通用确认对话框内容（不含 Dialog 外壳），供 Compose Dialog 与 Android Dialog 宿主复用。
+ */
+@Composable
+fun WinlatorConfirmDialogContent(
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    confirmText: String = stringResource(R.string.ok),
+    cancelText: String = stringResource(R.string.cancel),
+) {
+    Box(
+        modifier
+            .controllerBack { onDismiss() }
+            .controllerConfirm { onConfirm() },
+    ) {
+        WinlatorCard {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GamepadKeyHint("B")
+                Spacer(Modifier.width(6.dp))
+                WinlatorOutlinedButton(
+                    text = cancelText,
+                    onClick = onDismiss,
+                    tone = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.width(8.dp))
+                GamepadKeyHint("A")
+                Spacer(Modifier.width(6.dp))
+                WinlatorFilledButton(
+                    text = confirmText,
+                    onClick = onConfirm,
+                )
+            }
+        }
     }
 }
 

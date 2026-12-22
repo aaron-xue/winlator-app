@@ -78,7 +78,7 @@ import com.winlator.core.MmkvPreferences
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.container.Shortcut
-import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.ShortcutSettingsDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
@@ -818,7 +818,7 @@ class ShortcutsFragment : Fragment() {
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
                 clearClipboard()
-                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_file) {
+                ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_file) {
                     item.remove()
                     refreshContent()
                 }

@@ -237,6 +237,32 @@ fun Modifier.controllerY(enabled: Boolean = true, onClick: () -> Unit): Modifier
 }
 
 /**
+ * 手柄「左肩键」（L1）触发回调，常用于左右切换标签页 / 分页。
+ */
+fun Modifier.controllerL1(enabled: Boolean = true, onClick: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    val keyEvent = event.nativeKeyEvent
+    if (keyEvent.keyCode != KeyEvent.KEYCODE_BUTTON_L1) {
+        false
+    } else {
+        if (enabled && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) onClick()
+        true
+    }
+}
+
+/**
+ * 手柄「右肩键」（R1）触发回调，常用于左右切换标签页 / 分页。
+ */
+fun Modifier.controllerR1(enabled: Boolean = true, onClick: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    val keyEvent = event.nativeKeyEvent
+    if (keyEvent.keyCode != KeyEvent.KEYCODE_BUTTON_R1) {
+        false
+    } else {
+        if (enabled && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) onClick()
+        true
+    }
+}
+
+/**
  * 手柄「菜单」键（Start/Menu）触发点击（参考 DroidDeck 的 menuKey）。
  */
 fun Modifier.controllerMenu(enabled: Boolean = true, onClick: () -> Unit): Modifier = onPreviewKeyEvent { event ->

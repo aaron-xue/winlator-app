@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,8 +53,15 @@ import com.winlator.core.GeneralComponents
 import com.winlator.core.MmkvPreferences
 import com.winlator.core.Network
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.controllerConfirm
+import com.winlator.ui.controllerL1
+import com.winlator.ui.controllerR1
+import com.winlator.ui.controllerX
+import com.winlator.ui.controllerY
 import com.winlator.ui.requestFocusWhenReady
+import com.winlator.ui.winlatorFocusRing
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.theme.WinlatorTheme
@@ -101,6 +109,8 @@ class ComponentsFragment : Fragment() {
                         onTypeSelected = ::selectType,
                         onDownloadItem = ::downloadItem,
                         onRemove = ::remove,
+                        onRefresh = ::refresh,
+                        onInstallFromFile = ::installFromFile,
                     )
                 }
             }
@@ -241,10 +251,22 @@ private fun ComponentsScreen(
     onTypeSelected: (GeneralComponents.Type) -> Unit,
     onDownloadItem: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onInstallFromFile: () -> Unit,
 ) {
     val remoteNotInstalled = remote.filter { item -> installed.none { it.equals(item.displayName, ignoreCase = true) } }
+    val currentIndex = types.indexOf(currentType)
+    val previousType = types[(currentIndex - 1 + types.size) % types.size]
+    val nextType = types[(currentIndex + 1) % types.size]
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .controllerL1 { onTypeSelected(previousType) }
+            .controllerR1 { onTypeSelected(nextType) }
+            .controllerX { onRefresh() }
+            .controllerY { onInstallFromFile() },
+    ) {
         val firstItemFocus = remember { FocusRequester() }
         val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
         LaunchedEffect(focusRightRequest) {
@@ -261,19 +283,27 @@ private fun ComponentsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                types.forEachIndexed { index, type ->
-                    TypeChip(
-                        title = typeDisplayName(type),
-                        selected = type == currentType,
-                        onClick = { onTypeSelected(type) },
-                        focusRequester = if (index == 0) firstItemFocus else null,
-                    )
+                GamepadKeyHint("L1")
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    types.forEachIndexed { index, type ->
+                        TypeChip(
+                            title = typeDisplayName(type),
+                            selected = type == currentType,
+                            onClick = { onTypeSelected(type) },
+                            focusRequester = if (index == 0) firstItemFocus else null,
+                        )
+                    }
                 }
+                GamepadKeyHint("R1")
             }
 
             WinlatorCard {
@@ -312,6 +342,7 @@ private fun ComponentsScreen(
 @Composable
 private fun TypeChip(title: String, selected: Boolean, onClick: () -> Unit, focusRequester: FocusRequester? = null) {
     val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Text(
         text = title,
         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -320,8 +351,10 @@ private fun TypeChip(title: String, selected: Boolean, onClick: () -> Unit, focu
             .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
             .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick)
+            .winlatorFocusRing(interactionSource, shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .controllerConfirm { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
@@ -353,14 +386,18 @@ private fun ComponentRow(
                 style = MaterialTheme.typography.labelSmall,
             )
             if (removable) {
+                val removeShape = RoundedCornerShape(8.dp)
+                val removeInteractionSource = remember { MutableInteractionSource() }
                 Icon(
                     painter = painterResource(R.drawable.icon_remove),
                     contentDescription = stringResource(R.string.remove),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onRemove)
+                        .clip(removeShape)
+                        .winlatorFocusRing(removeInteractionSource, removeShape)
+                        .clickable(interactionSource = removeInteractionSource, indication = null, onClick = onRemove)
+                        .controllerConfirm { onRemove() }
                         .padding(8.dp),
                 )
             }
@@ -373,12 +410,15 @@ private fun ComponentRow(
 @Composable
 private fun DownloadButton(onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .clip(shape)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), shape)
-            .clickable(onClick = onClick)
+            .winlatorFocusRing(interactionSource, shape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .controllerConfirm { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

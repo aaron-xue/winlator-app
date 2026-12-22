@@ -10,6 +10,7 @@ import com.winlator.BaseActivity;
 import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.contentdialog.ContentDialog;
+import com.winlator.contentdialog.ComposeConfirmDialog;
 import com.winlator.xenvironment.RootFS;
 
 import org.json.JSONArray;
@@ -431,7 +432,7 @@ public abstract class GeneralComponents {
 
         File source = type.getSource(context, identifier);
         if (source.exists()) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version, () -> {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_component_version, () -> {
                 FileUtils.delete(source);
                 loadVersions(type, controller, selectedItem, defaultItem);
             });
