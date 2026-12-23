@@ -3,16 +3,21 @@ package com.winlator.core
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -68,9 +73,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -78,10 +86,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -91,6 +101,8 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.preference.PreferenceManager
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.winlator.BaseActivity
+import com.winlator.MainActivity
 import com.winlator.R
 import com.winlator.SettingsFragment
 import com.winlator.box64.Box64Preset
@@ -108,8 +120,10 @@ import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.VortekConfigDialog
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.GamepadKeyHint
+import com.winlator.ui.WinlatorActionButton
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
@@ -128,11 +142,8 @@ import com.winlator.ui.controllerY
 import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.ui.winlatorFocusRing
-import com.winlator.widget.CPUListView
-import com.winlator.widget.ColorPickerView
 import com.winlator.widget.EnvVarsView
 import com.winlator.widget.FrameRating
-import com.winlator.widget.ImagePickerView
 import com.winlator.win32.MSLogFont
 import com.winlator.win32.WinVersions
 import kotlinx.coroutines.CoroutineScope
@@ -141,6 +152,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 class ContainerSettingsComposeDialog(
     private val activity: Activity,
@@ -436,15 +448,14 @@ class ContainerSettingsComposeDialog(
         }
 
         // CPU lists
-        val cpuListView = remember {
-            CPUListView(context).apply {
-                setCheckedCPUList(if (isEditMode) currentContainer?.getCPUList(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList())
-            }
+        val numProcessors = Runtime.getRuntime().availableProcessors()
+        val cpuSelection = remember {
+            val src = if (isEditMode) currentContainer?.getCPUList(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList()
+            mutableStateListOf<Boolean>().apply { addAll(parseCpuList(src, numProcessors)) }
         }
-        val cpuListViewWoW64 = remember {
-            CPUListView(context).apply {
-                setCheckedCPUList(if (isEditMode) currentContainer?.getCPUListWoW64(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList())
-            }
+        val cpuSelectionWoW64 = remember {
+            val src = if (isEditMode) currentContainer?.getCPUListWoW64(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList()
+            mutableStateListOf<Boolean>().apply { addAll(parseCpuList(src, numProcessors)) }
         }
 
         // Desktop theme
@@ -453,12 +464,8 @@ class ContainerSettingsComposeDialog(
         )
         var desktopThemeLight by remember { mutableStateOf(desktopTheme.theme == WineThemeManager.Theme.LIGHT) }
         var desktopBackgroundTypePosition by remember { mutableStateOf(desktopTheme.backgroundType.ordinal) }
-        val colorPickerView = remember {
-            ColorPickerView(context).apply { setColor(desktopTheme.backgroundColor) }
-        }
-        val imagePickerView = remember {
-            ImagePickerView(context).apply { setSelectedSource(desktopTheme.wallpaperId) }
-        }
+        var desktopBackgroundColor by remember { mutableStateOf(desktopTheme.backgroundColor) }
+        var desktopWallpaperId by remember { mutableStateOf(desktopTheme.wallpaperId) }
 
         // Wine configuration registry values
         val wineConfig = remember {
@@ -559,9 +566,9 @@ class ContainerSettingsComposeDialog(
         fun getDesktopTheme(): String {
             val type = WineThemeManager.BackgroundType.values()[desktopBackgroundTypePosition]
             val theme = if (desktopThemeLight) WineThemeManager.Theme.LIGHT else WineThemeManager.Theme.DARK
-            var result = theme.toString() + "," + type + "," + colorPickerView.getColorAsString()
+            var result = theme.toString() + "," + type + "," + String.format(Locale.ENGLISH, "#%06X", desktopBackgroundColor and 0xFFFFFF)
             if (type == WineThemeManager.BackgroundType.IMAGE) {
-                val selectedSource = imagePickerView.getSelectedSource()
+                val selectedSource = desktopWallpaperId
                 val wallpaperId = if (selectedSource != WineThemeManager.DEFAULT_WALLPAPER_ID && selectedSource.startsWith("wallpaper-")) selectedSource else "0"
                 val userWallpaperFile = WineThemeManager.getUserWallpaperFile(context)
                 result += "," + (if (userWallpaperFile.isFile && selectedSource == "user-wallpaper") userWallpaperFile.lastModified() else wallpaperId)
@@ -602,8 +609,8 @@ class ContainerSettingsComposeDialog(
             val drivesStr = getDrives()
             var hudElementsMask = 0
             for (i in 0..9) if (hudElements[i]) hudElementsMask = hudElementsMask or (1 shl i)
-            val cpuList = cpuListView.getCheckedCPUListAsString()
-            val cpuListWoW64 = cpuListViewWoW64.getCheckedCPUListAsString()
+            val cpuList = cpuSelection.indices.filter { cpuSelection[it] }.joinToString(",")
+            val cpuListWoW64 = cpuSelectionWoW64.indices.filter { cpuSelectionWoW64[it] }.joinToString(",")
             val startupSelection = startupSelectionPosition.toByte()
             val box64Preset = box64Presets[box64PresetPosition].id
             val desktopThemeStr = getDesktopTheme()
@@ -1033,8 +1040,10 @@ class ContainerSettingsComposeDialog(
                                     backgroundTypeOptions = desktopBackgroundTypeOptions,
                                     backgroundTypePosition = desktopBackgroundTypePosition,
                                     onBackgroundTypeChange = { desktopBackgroundTypePosition = it },
-                                    colorPickerView = colorPickerView,
-                                    imagePickerView = imagePickerView,
+                                    backgroundColor = desktopBackgroundColor,
+                                    onBackgroundColorChange = { desktopBackgroundColor = it },
+                                    wallpaperId = desktopWallpaperId,
+                                    onWallpaperIdChange = { desktopWallpaperId = it },
                                     systemFontOptions = systemFontOptions,
                                     systemFontPosition = systemFontPosition,
                                     onSystemFontChange = { systemFontPosition = it },
@@ -1069,8 +1078,10 @@ class ContainerSettingsComposeDialog(
                                     winVersionPosition = winVersionPosition,
                                     onWinVersionChange = { winVersionPosition = it },
                                     winVersionEnabled = if (isEditMode) winVersionOldPosition != -1 else true,
-                                    cpuListView = cpuListView,
-                                    cpuListViewWoW64 = cpuListViewWoW64,
+                                    cpuSelection = cpuSelection,
+                                    onCpuToggle = { cpuSelection[it] = !cpuSelection[it] },
+                                    cpuSelectionWoW64 = cpuSelectionWoW64,
+                                    onCpuToggleWoW64 = { cpuSelectionWoW64[it] = !cpuSelectionWoW64[it] },
                                 )
                             }
 
@@ -1377,8 +1388,10 @@ private fun WineConfigurationTab(
     backgroundTypeOptions: List<String>,
     backgroundTypePosition: Int,
     onBackgroundTypeChange: (Int) -> Unit,
-    colorPickerView: ColorPickerView,
-    imagePickerView: ImagePickerView,
+    backgroundColor: Int,
+    onBackgroundColorChange: (Int) -> Unit,
+    wallpaperId: String,
+    onWallpaperIdChange: (String) -> Unit,
     systemFontOptions: List<String>,
     systemFontPosition: Int,
     onSystemFontChange: (Int) -> Unit,
@@ -1424,9 +1437,17 @@ private fun WineConfigurationTab(
                     modifier = Modifier.weight(1f),
                 )
                 if (backgroundTypePosition == WineThemeManager.BackgroundType.COLOR.ordinal) {
-                    AndroidViewWrap(colorPickerView)
+                    WinlatorColorPicker(
+                        color = backgroundColor,
+                        onColorChange = onBackgroundColorChange,
+                        modifier = Modifier.width(96.dp),
+                    )
                 } else if (backgroundTypePosition == WineThemeManager.BackgroundType.IMAGE.ordinal) {
-                    AndroidViewWrap(imagePickerView)
+                    WallpaperPicker(
+                        selectedSource = wallpaperId,
+                        onSourceChange = onWallpaperIdChange,
+                        modifier = Modifier.width(96.dp),
+                    )
                 }
             }
 
@@ -1455,6 +1476,190 @@ private fun WineConfigurationTab(
                 selectedIndex = mouseWarpOverridePosition,
                 onSelected = onMouseWarpOverrideChange,
             )
+        }
+    }
+}
+
+private fun loadWallpaperBitmap(context: Context, source: String, userWallpaperFile: File): Bitmap? = when {
+    source == "user-wallpaper" && userWallpaperFile.isFile -> BitmapFactory.decodeFile(userWallpaperFile.path)
+    source.startsWith("wallpaper-") -> ImageUtils.getBitmapFromAsset(context, "wallpapers/$source/image.png")
+    else -> null
+}
+
+@Composable
+private fun WallpaperPicker(
+    selectedSource: String,
+    onSourceChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
+    val userWallpaperFile = remember { WineThemeManager.getUserWallpaperFile(context) }
+    val previewBitmap = remember(selectedSource, userWallpaperFile.path) {
+        loadWallpaperBitmap(context, selectedSource, userWallpaperFile)
+    }
+
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(interactionSource = interactionSource, indication = null) { expanded = true }
+                .controllerConfirm { expanded = true }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            val imageBitmap = previewBitmap?.asImageBitmap()
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.icon_image_picker),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "\u25BE",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val sources = buildList {
+                        add("wallpaper-1")
+                        add("wallpaper-2")
+                        add("wallpaper-3")
+                        if (userWallpaperFile.isFile) add("user-wallpaper")
+                    }
+                    sources.forEach { source ->
+                        key(source) {
+                            val itemBitmap = remember(source, userWallpaperFile.path) {
+                                loadWallpaperBitmap(context, source, userWallpaperFile)
+                            }
+                            val selected = source == selectedSource
+                            val itemShape = RoundedCornerShape(6.dp)
+                            val itemInteraction = remember { MutableInteractionSource() }
+                            val itemFocused = itemInteraction.collectIsFocusedAsState().value
+                            val highlighted = itemFocused || selected
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(itemShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        if (highlighted) 2.dp else 1.dp,
+                                        if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        itemShape,
+                                    )
+                                    .winlatorFocusRing(itemInteraction, itemShape)
+                                    .clickable(interactionSource = itemInteraction, indication = null) {
+                                        expanded = false
+                                        onSourceChange(source)
+                                    }
+                                    .controllerConfirm {
+                                        expanded = false
+                                        onSourceChange(source)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val itemImageBitmap = itemBitmap?.asImageBitmap()
+                                if (itemImageBitmap != null) {
+                                    Image(
+                                        bitmap = itemImageBitmap,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                if (source == "user-wallpaper") {
+                                    val removeInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(2.dp)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .winlatorFocusRing(removeInteraction, CircleShape)
+                                            .clickable(interactionSource = removeInteraction, indication = null) {
+                                                FileUtils.delete(userWallpaperFile)
+                                                expanded = false
+                                                onSourceChange(WineThemeManager.DEFAULT_WALLPAPER_ID)
+                                            }
+                                            .controllerConfirm {
+                                                FileUtils.delete(userWallpaperFile)
+                                                expanded = false
+                                                onSourceChange(WineThemeManager.DEFAULT_WALLPAPER_ID)
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    Modifier
+                        .padding(vertical = 8.dp)
+                        .fillMaxWidth()
+                        .height(WinlatorDimens.DividerThickness)
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+
+                WinlatorActionButton(
+                    text = context.getString(R.string.browse),
+                    onClick = {
+                        val baseActivity = context as? BaseActivity
+                        if (baseActivity != null) {
+                            val intent = Intent(Intent.ACTION_PICK).apply { type = "image/*" }
+                            baseActivity.setOpenFileCallback { uri ->
+                                val bitmap = ImageUtils.getBitmapFromUri(context, uri, 1280)
+                                if (bitmap != null) {
+                                    ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100)
+                                    onSourceChange("user-wallpaper")
+                                }
+                                expanded = false
+                            }
+                            baseActivity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -1815,8 +2020,10 @@ private fun DrivesTab(
                 )
             }
 
-            for (drive in drives) {
-                DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (drive in drives) {
+                    DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -1918,8 +2125,10 @@ private fun AdvancedTab(
     winVersionPosition: Int,
     onWinVersionChange: (Int) -> Unit,
     winVersionEnabled: Boolean,
-    cpuListView: CPUListView,
-    cpuListViewWoW64: CPUListView,
+    cpuSelection: List<Boolean>,
+    onCpuToggle: (Int) -> Unit,
+    cpuSelectionWoW64: List<Boolean>,
+    onCpuToggleWoW64: (Int) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -1951,11 +2160,77 @@ private fun AdvancedTab(
             )
 
             FieldLabel(context.getString(R.string.processor_affinity))
-            AndroidViewWrap(cpuListView)
+            CpuAffinitySelector(checked = cpuSelection, onToggle = onCpuToggle)
 
             FieldLabel(context.getString(R.string.processor_affinity_32_bit_apps))
-            AndroidViewWrap(cpuListViewWoW64)
+            CpuAffinitySelector(checked = cpuSelectionWoW64, onToggle = onCpuToggleWoW64)
         }
+    }
+}
+
+private fun parseCpuList(cpuList: String?, numProcessors: Int): List<Boolean> {
+    val checked = cpuList?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+    return (0 until numProcessors).map { it in checked }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CpuAffinitySelector(
+    checked: List<Boolean>,
+    onToggle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        checked.indices.forEach { index ->
+            CpuAffinityChip(
+                label = "CPU$index",
+                checked = checked[index],
+                onClick = { onToggle(index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CpuAffinityChip(
+    label: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                shape,
+            )
+            .winlatorFocusRing(interactionSource, shape)
+            .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+            .controllerConfirm { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (checked) MaterialTheme.colorScheme.primary else Color(0x1A000000)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

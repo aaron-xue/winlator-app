@@ -47,7 +47,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.winlator.core.MmkvPreferences
@@ -77,6 +76,7 @@ import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorChannelChip
 import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
@@ -90,7 +90,6 @@ import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.WinlatorVerticalDivider
 import com.winlator.ui.theme.WinlatorTheme
-import com.winlator.widget.ColorPickerView
 import com.winlator.widget.LogView
 import com.winlator.winhandler.GamepadHandler
 import com.winlator.xenvironment.RootFS
@@ -147,7 +146,7 @@ class SettingsFragment : Fragment() {
 
     private var cursorSpeed by mutableStateOf(100f)
     private var cursorSize by mutableStateOf(100f)
-    private var cpvCursorColor: ColorPickerView? = null
+    private var cursorColor by mutableStateOf(0xffffff)
     private var moveCursorToTouchpoint by mutableStateOf(false)
     private var capturePointerOnExternalMouse by mutableStateOf(true)
     private var mouseAcceleration by mutableStateOf(false)
@@ -234,10 +233,7 @@ class SettingsFragment : Fragment() {
 
         cursorSpeed = preferences.getFloat("cursor_speed", 1.0f) * 100
         cursorSize = preferences.getFloat("cursor_scale", 1.0f) * 100
-        val colorPickerView = ColorPickerView(context)
-        colorPickerView.setPalette(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
-        colorPickerView.setColor(preferences.getInt("cursor_color", 0xffffff))
-        cpvCursorColor = colorPickerView
+        cursorColor = preferences.getInt("cursor_color", 0xffffff)
 
         moveCursorToTouchpoint = preferences.getBoolean("move_cursor_to_touchpoint", false)
         capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true)
@@ -285,7 +281,8 @@ class SettingsFragment : Fragment() {
                         onCursorSpeedChange = { cursorSpeed = it },
                         cursorSize = cursorSize,
                         onCursorSizeChange = { cursorSize = it },
-                        colorPickerView = colorPickerView,
+                        cursorColor = cursorColor,
+                        onCursorColorChange = { cursorColor = it },
                         moveCursorToTouchpoint = moveCursorToTouchpoint,
                         onMoveCursorToTouchpointChange = { moveCursorToTouchpoint = it },
                         capturePointerOnExternalMouse = capturePointerOnExternalMouse,
@@ -730,7 +727,7 @@ class SettingsFragment : Fragment() {
         editor.putFloat("mouse_acceleration_amount", mouseAccelerationAmount)
         editor.putFloat("cursor_speed", cursorSpeed / 100.0f)
         editor.putFloat("cursor_scale", cursorSize / 100.0f)
-        editor.putInt("cursor_color", cpvCursorColor?.getColor() ?: 0xffffff)
+        editor.putInt("cursor_color", cursorColor)
         editor.putBoolean("enable_wine_debug", enableWineDebug)
         editor.putInt("box64_logs", box64LogsIndex)
         editor.putBoolean("save_logs_to_file", saveLogsToFile)
@@ -782,13 +779,16 @@ class SettingsFragment : Fragment() {
     }
 }
 
+private val cursorColorPalette = listOf(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
+
 @Composable
 private fun SettingsScreen(
     cursorSpeed: Float,
     onCursorSpeedChange: (Float) -> Unit,
     cursorSize: Float,
     onCursorSizeChange: (Float) -> Unit,
-    colorPickerView: ColorPickerView,
+    cursorColor: Int,
+    onCursorColorChange: (Int) -> Unit,
     moveCursorToTouchpoint: Boolean,
     onMoveCursorToTouchpointChange: (Boolean) -> Unit,
     capturePointerOnExternalMouse: Boolean,
@@ -899,8 +899,10 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         WinlatorFieldLabel(R.string.color)
-                        AndroidView(
-                            factory = { colorPickerView },
+                        WinlatorColorPicker(
+                            color = cursorColor,
+                            onColorChange = onCursorColorChange,
+                            palette = cursorColorPalette,
                             modifier = Modifier.width(84.dp),
                         )
                     }

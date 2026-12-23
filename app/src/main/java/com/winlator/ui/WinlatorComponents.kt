@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +55,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -1180,6 +1183,117 @@ fun WinlatorMultiSelectDropdown(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DEFAULT_COLOR_PALETTE = listOf(0xff8f00, 0xd32f2f, 0x9575cd, 0x2e7d32, 0x00838f, 0x0277bd, 0x607d8b, 0x000000)
+
+private fun composeColor(rgb: Int): Color = Color((rgb and 0xFFFFFF) or 0xFF000000.toInt())
+
+/**
+ * 标准颜色选择器：40dp 高、8dp 圆角，点击弹出横向调色板。
+ *
+ * 手柄交互：方向键导航高亮时显示焦点描边，按 A 键展开 / 确认选择，
+ * 完全复用 winlatorFocusRing / controllerConfirm 手柄导航体系。
+ */
+@Composable
+fun WinlatorColorPicker(
+    color: Int,
+    onColorChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    palette: List<Int> = DEFAULT_COLOR_PALETTE,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
+    val rgbColor = color and 0xFFFFFF
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                ) { expanded = true }
+                .controllerConfirm { expanded = true }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
+                    .background(composeColor(rgbColor)),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "\u25BE",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                palette.forEach { paletteColor ->
+                    key(paletteColor) {
+                        val swatchRgb = paletteColor and 0xFFFFFF
+                        val selected = swatchRgb == rgbColor
+                        val swatch = composeColor(swatchRgb)
+                        val swatchShape = RoundedCornerShape(6.dp)
+                        val swatchInteraction = remember { MutableInteractionSource() }
+                        val swatchFocused = swatchInteraction.collectIsFocusedAsState().value
+                        val highlighted = swatchFocused || selected
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(swatchShape)
+                                .background(swatch)
+                                .border(
+                                    if (highlighted) 2.dp else 1.dp,
+                                    if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    swatchShape,
+                                )
+                                .winlatorFocusRing(swatchInteraction, swatchShape)
+                                .clickable(
+                                    interactionSource = swatchInteraction,
+                                    indication = null,
+                                ) {
+                                    expanded = false
+                                    onColorChange(swatchRgb)
+                                }
+                                .controllerConfirm {
+                                    expanded = false
+                                    onColorChange(swatchRgb)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = if (swatch.luminance() > 0.5f) Color.Black else Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -108,6 +108,7 @@ suspend fun FocusRequester.requestFocusWhenReady(
     retries: Int = 8,
     inputModeManager: InputModeManager? = GamepadState.inputModeManager,
 ) {
+    if (!GamepadState.connected.value) return
     GamepadState.ensureKeyboardMode(inputModeManager)
     repeat(retries) {
         withFrameNanos { }
