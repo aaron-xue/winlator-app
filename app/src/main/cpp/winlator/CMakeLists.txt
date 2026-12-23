@@ -18,6 +18,7 @@ add_library(winlator SHARED
             src/arrays.c
             src/ring_buffer.c
             src/wine_registry_editor.c
+            src/jni_registration.c
             vulkan.c
             vk/vk_dispatch.c
             vk/vk_image.c

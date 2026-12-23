@@ -346,7 +346,6 @@ class SettingsFragment : Fragment() {
                         onSaveLogsToFileChange = { saveLogsToFile = it },
                         logFile = logFile,
                         onLogFileChange = { logFile = it },
-                        debugMode = MainActivity.DEBUG_MODE,
                         wineInfoLabels = wineInfos.map { it.toString() },
                         wineVersionIndex = wineVersionIndex,
                         onWineVersionSelect = { wineVersionIndex = it },
@@ -578,17 +577,32 @@ class SettingsFragment : Fragment() {
     }
 
     private fun installWine(wineInfo: WineInfo) {
-        val context = requireContext()
-        val installedWineDir = RootFS.find(context).getInstalledWineDir()
-        val wineDir = File(installedWineDir, wineInfo.identifier())
-        if (wineDir.isDirectory) {
-            AppUtils.showToast(context, R.string.unable_to_install_wine)
-            return
+        val activity = requireActivity()
+        val installedWineDir = RootFS.find(activity).getInstalledWineDir()
+
+        if (wineInfo.generateWineprefix) {
+            val wineDir = File(installedWineDir, wineInfo.identifier())
+            if (wineDir.isDirectory) {
+                AppUtils.showToast(activity, R.string.unable_to_install_wine)
+                return
+            }
+            val intent = Intent(activity, XServerDisplayActivity::class.java)
+            intent.putExtra("generate_wineprefix", true)
+            intent.putExtra("wine_info", wineInfo)
+            activity.startActivity(intent)
         }
-        val intent = Intent(context, XServerDisplayActivity::class.java)
-        intent.putExtra("generate_wineprefix", true)
-        intent.putExtra("wine_info", wineInfo)
-        context.startActivity(intent)
+        else {
+            preloaderDialog.show(R.string.finishing_installation)
+            Executors.newSingleThreadExecutor().execute {
+                val wineDir = File(installedWineDir, "/preinstall/wine/.")
+                FileUtils.copy(wineDir, installedWineDir) { file -> FileUtils.chmod(file, 505) }
+                FileUtils.delete(File(installedWineDir, "/preinstall"))
+                activity.runOnUiThread {
+                    preloaderDialog.close()
+                    loadWineVersions()
+                }
+            }
+        }
     }
 
     private fun showWineInstallDialog(wineInfo: WineInfo) {
@@ -600,7 +614,7 @@ class SettingsFragment : Fragment() {
         dialog.setIcon(R.drawable.icon_wine)
 
         val etVersion = dialog.findViewById<EditText>(R.id.ETVersion)
-        etVersion.setText("Wine " + wineInfo.version + (wineInfo.subversion?.let { " ($it)" } ?: ""))
+        etVersion.setText(wineInfo.toString())
 
         val etSize = dialog.findViewById<EditText>(R.id.ETSize)
         val totalSizeRef = AtomicLong()
@@ -613,7 +627,7 @@ class SettingsFragment : Fragment() {
         dialog.show()
     }
 
-    private fun removeInstalledWine(wineInfo: WineInfo, onSuccess: Runnable) {
+    private fun removeInstalledWine(wineInfo: WineInfo) {
         val activity = requireActivity()
         val manager = ContainerManager(activity)
         val containers = manager.getContainers()
@@ -637,8 +651,10 @@ class SettingsFragment : Fragment() {
         Executors.newSingleThreadExecutor().execute {
             FileUtils.delete(wineDir)
             FileUtils.delete(containerPatternFile)
-            preloaderDialog.closeOnUiThread()
-            activity.runOnUiThread(onSuccess)
+            activity.runOnUiThread {
+                preloaderDialog.close()
+                loadWineVersions()
+            }
         }
     }
 
@@ -647,7 +663,7 @@ class SettingsFragment : Fragment() {
         val wineInfo = wineInfos.getOrNull(wineVersionIndex) ?: return
         if (wineInfo != WineInfo.MAIN_WINE_INFO) {
             ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_wine_version) {
-                removeInstalledWine(wineInfo) { loadWineVersions() }
+                removeInstalledWine(wineInfo)
             }
         }
     }
@@ -833,7 +849,6 @@ private fun SettingsScreen(
     onSaveLogsToFileChange: (Boolean) -> Unit,
     logFile: String,
     onLogFileChange: (String) -> Unit,
-    debugMode: Boolean,
     wineInfoLabels: List<String>,
     wineVersionIndex: Int,
     onWineVersionSelect: (Int) -> Unit,
@@ -1046,15 +1061,13 @@ private fun SettingsScreen(
                 }
             }
 
-            if (debugMode) {
-                WinlatorCard {
-                    WinlatorGroupTitle(stringResource(R.string.wine_version))
+            WinlatorCard {
+                WinlatorGroupTitle(stringResource(R.string.wine_version))
 
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        WinlatorDropdown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
-                        WinlatorActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
-                        WinlatorActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    WinlatorDropdown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
+                    WinlatorActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
+                    WinlatorActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
                 }
             }
 

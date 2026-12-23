@@ -965,8 +965,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String desktopName = shortcut != null || getIntent().hasExtra("exec_path") || isDependencyInstall ? "nogui" : "shell";
             String wineStartCmd = getWineStartCommand();
             String guestExecutable = isDependencyInstall
-                    ? "wine "+wineStartCmd
-                    : "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+wineStartCmd;
+                    ? wineInfo.loaderName()+" "+wineStartCmd
+                    : wineInfo.loaderName()+" explorer /desktop="+desktopName+","+xServer.screenInfo+" "+wineStartCmd;
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
             envVars.putAll(container.getEnvVars());
