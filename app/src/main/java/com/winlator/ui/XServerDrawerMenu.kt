@@ -199,6 +199,7 @@ fun setupXServerDrawerComposeView(
     screenEffectHandler: XServerDrawerScreenEffectHandler,
     frameGenHandler: XServerDrawerFrameGenHandler,
     hudHandler: XServerDrawerHudHandler,
+    onClose: () -> Unit,
 ): XServerDrawerRevealController {
     val controller = XServerDrawerRevealController()
     val context: Context = composeView.context
@@ -248,6 +249,7 @@ fun setupXServerDrawerComposeView(
                 frameGenRefreshToken = controller.frameGenRefreshToken.value,
                 hudHandler = hudHandler,
                 hudRefreshToken = controller.hudRefreshToken.value,
+                onClose = onClose,
             )
         }
     }
@@ -302,6 +304,7 @@ private fun XServerDrawerContent(
     frameGenRefreshToken: Int,
     hudHandler: XServerDrawerHudHandler,
     hudRefreshToken: Int,
+    onClose: () -> Unit,
 ) {
     val inputControlsKey = remember { R.id.menu_item_input_controls.toString() }
     val screenEffectKey = remember { R.id.menu_item_screen_effect.toString() }
@@ -390,7 +393,10 @@ private fun XServerDrawerContent(
                         bottom = SessionDrawerStyle.VerticalPadding,
                     )
                     .clip(RoundedCornerShape(20.dp))
-                    .background(SessionDrawerStyle.PaneSurface),
+                    .background(SessionDrawerStyle.PaneSurface)
+                    .controllerBack(onBack = {
+                        if (openPane != "menu") openPane = "menu" else onClose()
+                    }),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val paneScale = computePaneScale(maxHeight)
@@ -748,11 +754,13 @@ private fun TopRailTile(
                 }
                 .clip(shape)
                 .background(bgColor)
+                .winlatorFocusRing(interactionSource, shape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                 )
+                .controllerConfirm { onClick() }
                 .padding(
                     start = horizontalPadding,
                     end = horizontalPadding,
@@ -894,12 +902,14 @@ private fun ActionCard(
                 .clip(shape)
                 .background(cardBrush)
                 .border(1.dp, borderColor, shape)
+                .winlatorFocusRing(interactionSource, shape)
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                 )
+                .controllerConfirm { onClick() }
                 .padding(vertical = (8f * paneScale).dp, horizontal = (4f * paneScale).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -999,11 +1009,13 @@ private fun BottomActionButton(
                 .clip(shape)
                 .background(bgColor)
                 .border(1.dp, borderColor, shape)
+                .winlatorFocusRing(interactionSource, shape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = rememberRipple(color = tint),
                     onClick = onClick,
                 )
+                .controllerConfirm { onClick() }
                 .padding(horizontal = (12f * paneScale).dp, vertical = (10f * paneScale).dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -1118,10 +1130,12 @@ private fun InputControlsProfileRow(
                         .clip(shape)
                         .background(bgColor)
                         .border(1.dp, RestingCardBorder, shape)
+                        .winlatorFocusRing(interactionSource, shape)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
                         ) { expanded = true }
+                        .controllerConfirm { expanded = true }
                         .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1153,11 +1167,16 @@ private fun InputControlsProfileRow(
                             onProfileSelected(index)
                             expanded = false
                         },
+                        modifier = Modifier.controllerConfirm {
+                            onProfileSelected(index)
+                            expanded = false
+                        },
                     )
                 }
             }
         }
 
+        val settingsInteraction = remember { MutableInteractionSource() }
         Box(
             modifier =
                 Modifier
@@ -1165,7 +1184,13 @@ private fun InputControlsProfileRow(
                     .clip(shape)
                     .background(PaneInnerResting)
                     .border(1.dp, RestingCardBorder, shape)
-                    .clickable(onClick = onSettingsClick),
+                    .winlatorFocusRing(settingsInteraction, shape)
+                    .clickable(
+                        interactionSource = settingsInteraction,
+                        indication = null,
+                        onClick = onSettingsClick,
+                    )
+                    .controllerConfirm { onSettingsClick() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -1187,6 +1212,7 @@ private fun InputControlsToggleRow(
     val paneScale = LocalPaneScale.current
     val cornerRadius = (12f * paneScale).dp
     val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier =
@@ -1195,7 +1221,12 @@ private fun InputControlsToggleRow(
                 .clip(shape)
                 .background(PaneInnerResting)
                 .border(1.dp, RestingCardBorder, shape)
-                .clickable { onCheckedChange(!checked) }
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                ) { onCheckedChange(!checked) }
+                .controllerConfirm { onCheckedChange(!checked) }
                 .padding(horizontal = (12f * paneScale).dp, vertical = (3f * paneScale).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1316,10 +1347,12 @@ private fun ScreenEffectProfileRow(
                         .clip(shape)
                         .background(bgColor)
                         .border(1.dp, RestingCardBorder, shape)
+                        .winlatorFocusRing(interactionSource, shape)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
                         ) { expanded = true }
+                        .controllerConfirm { expanded = true }
                         .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1351,6 +1384,10 @@ private fun ScreenEffectProfileRow(
                             onProfileSelected(index)
                             expanded = false
                         },
+                        modifier = Modifier.controllerConfirm {
+                            onProfileSelected(index)
+                            expanded = false
+                        },
                     )
                 }
             }
@@ -1374,6 +1411,7 @@ private fun ScreenEffectIconButton(
 ) {
     val paneScale = LocalPaneScale.current
     val shape = RoundedCornerShape((14f * paneScale).dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
@@ -1381,7 +1419,13 @@ private fun ScreenEffectIconButton(
                 .clip(shape)
                 .background(PaneInnerResting)
                 .border(1.dp, RestingCardBorder, shape)
-                .clickable(onClick = onClick),
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .controllerConfirm { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1505,6 +1549,7 @@ private fun ScreenEffectSliderRow(
 private fun ScreenEffectResetButton(onClick: () -> Unit) {
     val paneScale = LocalPaneScale.current
     val shape = RoundedCornerShape((10f * paneScale).dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
@@ -1512,11 +1557,13 @@ private fun ScreenEffectResetButton(onClick: () -> Unit) {
                 .height((36f * paneScale).dp)
                 .clip(shape)
                 .border(1.dp, DrawerAccent.copy(alpha = 0.4f), shape)
+                .winlatorFocusRing(interactionSource, shape)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = rememberRipple(color = DrawerAccent),
                     onClick = onClick,
-                ),
+                )
+                .controllerConfirm { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1633,10 +1680,12 @@ private fun FrameGenOptionRow(
                     .clip(shape)
                     .background(bgColor)
                     .border(1.dp, RestingCardBorder, shape)
+                    .winlatorFocusRing(interactionSource, shape)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
                     ) { expanded = true }
+                    .controllerConfirm { expanded = true }
                     .padding(horizontal = (12f * paneScale).dp, vertical = (5f * paneScale).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1672,6 +1721,10 @@ private fun FrameGenOptionRow(
                         onSelected(value)
                         expanded = false
                     },
+                    modifier = Modifier.controllerConfirm {
+                        onSelected(value)
+                        expanded = false
+                    },
                 )
             }
         }
@@ -1704,6 +1757,7 @@ private fun HudSwitchRow(
     val paneScale = LocalPaneScale.current
     val cornerRadius = (12f * paneScale).dp
     val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier =
@@ -1712,7 +1766,12 @@ private fun HudSwitchRow(
                 .clip(shape)
                 .background(PaneInnerResting)
                 .border(1.dp, RestingCardBorder, shape)
-                .clickable { onCheckedChange(!checked) }
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                ) { onCheckedChange(!checked) }
+                .controllerConfirm { onCheckedChange(!checked) }
                 .padding(horizontal = (12f * paneScale).dp, vertical = (3f * paneScale).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1764,11 +1823,13 @@ private fun HudToggleChip(
                 .clip(shape)
                 .background(bgColor)
                 .border(1.dp, borderColor, shape)
+                .winlatorFocusRing(interactionSource, shape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                 )
+                .controllerConfirm { onClick() }
                 .padding(horizontal = (10f * paneScale).dp, vertical = (9f * paneScale).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -102,6 +102,13 @@ class TurnipConfigDialog(anchor: View) : ComposeConfigDialog(
                 envVars.put("TU_DEBUG", (if (tuDebug.isNotEmpty()) tuDebug + "," else "") + "gmem")
             }
             envVars.put("TU_DEBUG", (if (tuDebug.isNotEmpty()) tuDebug + "," else "") + "deck_emu")
+
+            if (GPUHelper.getAdrenoModelId(context).toInt() == 740) {
+                val fdDevFeatures = envVars.get("FD_DEV_FEATURES")
+                if (!fdDevFeatures.contains("enable_tp_ubwc_flag_hint")) {
+                    envVars.put("FD_DEV_FEATURES", (if (fdDevFeatures.isNotEmpty()) "$fdDevFeatures:" else "") + "enable_tp_ubwc_flag_hint=1")
+                }
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ public class Drawable extends XResource {
     public final short width;
     public final short height;
     public final Visual visual;
-    private Texture texture = new Texture(this);
+    private Texture texture = new Texture();
     private ByteBuffer data;
     private boolean useSharedData;
     private Runnable onDrawListener;
@@ -56,7 +56,10 @@ public class Drawable extends XResource {
     }
 
     public void setTexture(Texture texture) {
-        if (texture instanceof GPUImage) data = ((GPUImage)texture).getVirtualData();
+        if (texture instanceof GPUImage) {
+            ByteBuffer virtualData = ((GPUImage)texture).getVirtualData();
+            if (virtualData != null) data = virtualData;
+        }
         this.texture = texture;
     }
 

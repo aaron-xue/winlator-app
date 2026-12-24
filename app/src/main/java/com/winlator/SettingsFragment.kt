@@ -32,22 +32,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.winlator.core.MmkvPreferences
@@ -56,6 +55,7 @@ import com.winlator.box64.Box64Preset
 import com.winlator.box64.Box64PresetManager
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.GamepadPlayerConfigDialog
 import com.winlator.contentdialog.SoundFontTestDialog
 import com.winlator.contentdialog.WineDebugChannelsDialog
@@ -76,17 +76,20 @@ import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorChannelChip
 import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.controllerY
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.WinlatorVerticalDivider
 import com.winlator.ui.theme.WinlatorTheme
-import com.winlator.widget.ColorPickerView
 import com.winlator.widget.LogView
 import com.winlator.winhandler.GamepadHandler
 import com.winlator.xenvironment.RootFS
@@ -143,7 +146,7 @@ class SettingsFragment : Fragment() {
 
     private var cursorSpeed by mutableStateOf(100f)
     private var cursorSize by mutableStateOf(100f)
-    private var cpvCursorColor: ColorPickerView? = null
+    private var cursorColor by mutableStateOf(0xffffff)
     private var moveCursorToTouchpoint by mutableStateOf(false)
     private var capturePointerOnExternalMouse by mutableStateOf(true)
     private var mouseAcceleration by mutableStateOf(false)
@@ -230,10 +233,7 @@ class SettingsFragment : Fragment() {
 
         cursorSpeed = preferences.getFloat("cursor_speed", 1.0f) * 100
         cursorSize = preferences.getFloat("cursor_scale", 1.0f) * 100
-        val colorPickerView = ColorPickerView(context)
-        colorPickerView.setPalette(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
-        colorPickerView.setColor(preferences.getInt("cursor_color", 0xffffff))
-        cpvCursorColor = colorPickerView
+        cursorColor = preferences.getInt("cursor_color", 0xffffff)
 
         moveCursorToTouchpoint = preferences.getBoolean("move_cursor_to_touchpoint", false)
         capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true)
@@ -281,7 +281,8 @@ class SettingsFragment : Fragment() {
                         onCursorSpeedChange = { cursorSpeed = it },
                         cursorSize = cursorSize,
                         onCursorSizeChange = { cursorSize = it },
-                        colorPickerView = colorPickerView,
+                        cursorColor = cursorColor,
+                        onCursorColorChange = { cursorColor = it },
                         moveCursorToTouchpoint = moveCursorToTouchpoint,
                         onMoveCursorToTouchpointChange = { moveCursorToTouchpoint = it },
                         capturePointerOnExternalMouse = capturePointerOnExternalMouse,
@@ -342,7 +343,6 @@ class SettingsFragment : Fragment() {
                         onSaveLogsToFileChange = { saveLogsToFile = it },
                         logFile = logFile,
                         onLogFileChange = { logFile = it },
-                        debugMode = MainActivity.DEBUG_MODE,
                         wineInfoLabels = wineInfos.map { it.toString() },
                         wineVersionIndex = wineVersionIndex,
                         onWineVersionSelect = { wineVersionIndex = it },
@@ -416,7 +416,7 @@ class SettingsFragment : Fragment() {
         }
         val source = File(GeneralComponents.getComponentDir(GeneralComponents.Type.SOUNDFONT, context), "$identifier.sf2")
         if (source.exists()) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_component_version) {
                 FileUtils.delete(source)
                 loadSoundFont()
             }
@@ -466,7 +466,7 @@ class SettingsFragment : Fragment() {
             AppUtils.showToast(context, R.string.you_cannot_remove_this_preset)
             return
         }
-        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_preset) {
+        ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_preset) {
             Box64PresetManager.removePreset(context, presetId)
             loadBox64Presets()
         }
@@ -533,7 +533,7 @@ class SettingsFragment : Fragment() {
     }
 
     private fun resetGamepadPlayerConfigs() {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_reset_configurations) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_reset_configurations) {
             for (anchor in gamepadPlayerAnchors) anchor.tag = ""
         }
     }
@@ -574,17 +574,32 @@ class SettingsFragment : Fragment() {
     }
 
     private fun installWine(wineInfo: WineInfo) {
-        val context = requireContext()
-        val installedWineDir = RootFS.find(context).getInstalledWineDir()
-        val wineDir = File(installedWineDir, wineInfo.identifier())
-        if (wineDir.isDirectory) {
-            AppUtils.showToast(context, R.string.unable_to_install_wine)
-            return
+        val activity = requireActivity()
+        val installedWineDir = RootFS.find(activity).getInstalledWineDir()
+
+        if (wineInfo.generateWineprefix) {
+            val wineDir = File(installedWineDir, wineInfo.identifier())
+            if (wineDir.isDirectory) {
+                AppUtils.showToast(activity, R.string.unable_to_install_wine)
+                return
+            }
+            val intent = Intent(activity, XServerDisplayActivity::class.java)
+            intent.putExtra("generate_wineprefix", true)
+            intent.putExtra("wine_info", wineInfo)
+            activity.startActivity(intent)
         }
-        val intent = Intent(context, XServerDisplayActivity::class.java)
-        intent.putExtra("generate_wineprefix", true)
-        intent.putExtra("wine_info", wineInfo)
-        context.startActivity(intent)
+        else {
+            preloaderDialog.show(R.string.finishing_installation)
+            Executors.newSingleThreadExecutor().execute {
+                val wineDir = File(installedWineDir, "/preinstall/wine/.")
+                FileUtils.copy(wineDir, installedWineDir) { file -> FileUtils.chmod(file, 505) }
+                FileUtils.delete(File(installedWineDir, "/preinstall"))
+                activity.runOnUiThread {
+                    preloaderDialog.close()
+                    loadWineVersions()
+                }
+            }
+        }
     }
 
     private fun showWineInstallDialog(wineInfo: WineInfo) {
@@ -596,7 +611,7 @@ class SettingsFragment : Fragment() {
         dialog.setIcon(R.drawable.icon_wine)
 
         val etVersion = dialog.findViewById<EditText>(R.id.ETVersion)
-        etVersion.setText("Wine " + wineInfo.version + (wineInfo.subversion?.let { " ($it)" } ?: ""))
+        etVersion.setText(wineInfo.toString())
 
         val etSize = dialog.findViewById<EditText>(R.id.ETSize)
         val totalSizeRef = AtomicLong()
@@ -609,7 +624,7 @@ class SettingsFragment : Fragment() {
         dialog.show()
     }
 
-    private fun removeInstalledWine(wineInfo: WineInfo, onSuccess: Runnable) {
+    private fun removeInstalledWine(wineInfo: WineInfo) {
         val activity = requireActivity()
         val manager = ContainerManager(activity)
         val containers = manager.getContainers()
@@ -633,8 +648,10 @@ class SettingsFragment : Fragment() {
         Executors.newSingleThreadExecutor().execute {
             FileUtils.delete(wineDir)
             FileUtils.delete(containerPatternFile)
-            preloaderDialog.closeOnUiThread()
-            activity.runOnUiThread(onSuccess)
+            activity.runOnUiThread {
+                preloaderDialog.close()
+                loadWineVersions()
+            }
         }
     }
 
@@ -642,14 +659,14 @@ class SettingsFragment : Fragment() {
         val context = requireContext()
         val wineInfo = wineInfos.getOrNull(wineVersionIndex) ?: return
         if (wineInfo != WineInfo.MAIN_WINE_INFO) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_wine_version) {
-                removeInstalledWine(wineInfo) { loadWineVersions() }
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_wine_version) {
+                removeInstalledWine(wineInfo)
             }
         }
     }
 
     private fun reinstallSystemFiles() {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_reinstall_system_files) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_reinstall_system_files) {
             RootFSInstaller.install(requireActivity() as BaseActivity)
         }
     }
@@ -699,7 +716,7 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun onConfirm() {
+    fun onConfirm() {
         val editor = preferences.edit()
         editor.putString("soundfont", soundFontItems.getOrNull(soundFontIndex) ?: "")
         editor.putString("box64_version", StringUtils.parseIdentifier(box64VersionItems.getOrNull(box64VersionIndex)))
@@ -710,7 +727,7 @@ class SettingsFragment : Fragment() {
         editor.putFloat("mouse_acceleration_amount", mouseAccelerationAmount)
         editor.putFloat("cursor_speed", cursorSpeed / 100.0f)
         editor.putFloat("cursor_scale", cursorSize / 100.0f)
-        editor.putInt("cursor_color", cpvCursorColor?.getColor() ?: 0xffffff)
+        editor.putInt("cursor_color", cursorColor)
         editor.putBoolean("enable_wine_debug", enableWineDebug)
         editor.putInt("box64_logs", box64LogsIndex)
         editor.putBoolean("save_logs_to_file", saveLogsToFile)
@@ -762,13 +779,16 @@ class SettingsFragment : Fragment() {
     }
 }
 
+private val cursorColorPalette = listOf(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
+
 @Composable
 private fun SettingsScreen(
     cursorSpeed: Float,
     onCursorSpeedChange: (Float) -> Unit,
     cursorSize: Float,
     onCursorSizeChange: (Float) -> Unit,
-    colorPickerView: ColorPickerView,
+    cursorColor: Int,
+    onCursorColorChange: (Int) -> Unit,
     moveCursorToTouchpoint: Boolean,
     onMoveCursorToTouchpointChange: (Boolean) -> Unit,
     capturePointerOnExternalMouse: Boolean,
@@ -829,7 +849,6 @@ private fun SettingsScreen(
     onSaveLogsToFileChange: (Boolean) -> Unit,
     logFile: String,
     onLogFileChange: (String) -> Unit,
-    debugMode: Boolean,
     wineInfoLabels: List<String>,
     wineVersionIndex: Int,
     onWineVersionSelect: (Int) -> Unit,
@@ -838,7 +857,15 @@ private fun SettingsScreen(
     onReinstallSystemFiles: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().controllerY { onConfirm() }) {
+        val firstItemFocus = remember { FocusRequester() }
+        val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+        LaunchedEffect(focusRightRequest) {
+            if (focusRightRequest > 0) {
+                firstItemFocus.requestFocusWhenReady()
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -855,6 +882,7 @@ private fun SettingsScreen(
                     onValueChange = onCursorSpeedChange,
                     valueRange = 10f..200f,
                     suffix = "%",
+                    modifier = Modifier.focusRequester(firstItemFocus),
                 )
 
                 Row(Modifier.fillMaxWidth()) {
@@ -871,8 +899,10 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         WinlatorFieldLabel(R.string.color)
-                        AndroidView(
-                            factory = { colorPickerView },
+                        WinlatorColorPicker(
+                            color = cursorColor,
+                            onColorChange = onCursorColorChange,
+                            palette = cursorColorPalette,
                             modifier = Modifier.width(84.dp),
                         )
                     }
@@ -1033,15 +1063,13 @@ private fun SettingsScreen(
                 }
             }
 
-            if (debugMode) {
-                WinlatorCard {
-                    WinlatorGroupTitle(stringResource(R.string.wine_version))
+            WinlatorCard {
+                WinlatorGroupTitle(stringResource(R.string.wine_version))
 
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        WinlatorDropdown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
-                        WinlatorActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
-                        WinlatorActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    WinlatorDropdown(wineInfoLabels, wineVersionIndex, onWineVersionSelect, Modifier.weight(1f))
+                    WinlatorActionIconButton(R.drawable.icon_install, onClick = onWineInstall)
+                    WinlatorActionIconButton(R.drawable.icon_remove, onClick = onWineRemove)
                 }
             }
 
@@ -1051,16 +1079,6 @@ private fun SettingsScreen(
                     onClick = onReinstallSystemFiles,
                 )
             }
-        }
-
-        FloatingActionButton(
-            onClick = onConfirm,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-        ) {
-            Icon(painterResource(R.drawable.icon_confirm), contentDescription = null, tint = Color.White)
         }
     }
 }

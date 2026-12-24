@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +50,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.winlator.core.MmkvPreferences
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.TextPromptDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
@@ -58,7 +62,10 @@ import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorCheckBoxRow
 import com.winlator.ui.WinlatorDimens
+import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorGroupTitle
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.theme.WinlatorTheme
@@ -177,7 +184,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         val context = requireContext()
         val profile = currentProfile
         if (profile != null) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_duplicate_this_profile) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_duplicate_this_profile) {
                 currentProfile = manager.duplicateProfile(profile)
                 profiles = manager.getProfiles()
                 controllers = loadControllers()
@@ -190,7 +197,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         val context = requireContext()
         val profile = currentProfile
         if (profile != null) {
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_profile) {
+            ComposeConfirmDialog.show(context, R.string.do_you_want_to_remove_this_profile) {
                 manager.removeProfile(profile)
                 currentProfile = null
                 profiles = manager.getProfiles()
@@ -240,7 +247,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
                 val items = content.split("\n").toTypedArray()
                 ContentDialog.showSelectionList(activity, R.string.import_profile, items, true) { positions ->
                     if (positions.isNotEmpty()) {
-                        ContentDialog.confirm(activity, R.string.do_you_want_to_download_the_selected_profiles) {
+                        ComposeConfirmDialog.show(activity, R.string.do_you_want_to_download_the_selected_profiles) {
                             downloadSelectedProfiles(items, positions)
                         }
                     }
@@ -287,7 +294,7 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     }
 
     private fun removeController(controller: ExternalController) {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_controller) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_controller) {
             currentProfile?.removeController(controller)
             currentProfile?.save()
             controllers = loadControllers()
@@ -339,6 +346,14 @@ private fun InputControlsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val firstItemFocus = remember { FocusRequester() }
+        val focusRightRequest = SettingsPaneFocusBridge.focusRightRequest.value
+        LaunchedEffect(focusRightRequest) {
+            if (focusRightRequest > 0) {
+                firstItemFocus.requestFocusWhenReady()
+            }
+        }
+
         WinlatorCard {
             WinlatorGroupTitle(stringResource(R.string.profile))
 
@@ -350,6 +365,7 @@ private fun InputControlsScreen(
                 onEditProfile = onEditProfile,
                 onDuplicateProfile = onDuplicateProfile,
                 onRemoveProfile = onRemoveProfile,
+                focusRequester = firstItemFocus,
             )
         }
 
@@ -497,51 +513,27 @@ private fun ProfileRow(
     onEditProfile: () -> Unit,
     onDuplicateProfile: () -> Unit,
     onRemoveProfile: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
-    var profileMenuExpanded by remember { mutableStateOf(false) }
+    val placeholder = "-- ${stringResource(R.string.select_profile)} --"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) {
-            val shape = RoundedCornerShape(8.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                    .clickable { profileMenuExpanded = true }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = currentProfile?.name ?: "-- ${stringResource(R.string.select_profile)} --",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            DropdownMenu(
-                expanded = profileMenuExpanded,
-                onDismissRequest = { profileMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("-- ${stringResource(R.string.select_profile)} --") },
-                    onClick = { profileMenuExpanded = false; onProfileSelected(null) },
-                )
-                profiles.forEach { profile ->
-                    DropdownMenuItem(
-                        text = { Text(profile.name) },
-                        onClick = { profileMenuExpanded = false; onProfileSelected(profile) },
-                    )
-                }
-            }
-        }
+        WinlatorDropdown(
+            items = listOf(placeholder) + profiles.map { it.name },
+            selectedIndex = currentProfile?.let { p ->
+                val index = profiles.indexOfFirst { it.id == p.id }
+                if (index >= 0) index + 1 else 0
+            } ?: 0,
+            onSelect = { index ->
+                onProfileSelected(if (index == 0) null else profiles[index - 1])
+            },
+            modifier = Modifier.weight(1f).then(
+                if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+            ),
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),

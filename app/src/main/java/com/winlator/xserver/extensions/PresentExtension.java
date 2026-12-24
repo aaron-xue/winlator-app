@@ -4,9 +4,7 @@ import static com.winlator.xserver.XClientRequestHandler.RESPONSE_CODE_SUCCESS;
 
 import android.util.SparseArray;
 
-import com.winlator.core.GPUHelper;
 import com.winlator.renderer.GPUImage;
-import com.winlator.renderer.Texture;
 import com.winlator.xconnector.XInputStream;
 import com.winlator.xconnector.XOutputStream;
 import com.winlator.xconnector.XStreamLock;
@@ -41,7 +39,6 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
     private static final byte FLAG_WINDOW_DESTROYED = (1<<0);
     private final SparseArray<PresentEvent> events = new SparseArray<>();
     private SyncExtension syncExtension;
-    private long eglContextPtr;
     private ScheduledExecutorService idleNotifyScheduler;
 
     private static abstract class ClientOpcodes {
@@ -143,14 +140,6 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
         }
     }
 
-    private void createCopyEGLContext(XClient client) {
-        eglContextPtr = GPUHelper.createOffscreenEGLContext(true);
-        client.addOnDestroyListener((unused) -> {
-            GPUHelper.destroyOffscreenEGLContext(eglContextPtr);
-            eglContextPtr = 0;
-        });
-    }
-
     private void presentPixmap(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
         int windowId = inputStream.readInt();
         int pixmapId = inputStream.readInt();
@@ -180,17 +169,8 @@ public class PresentExtension extends Extension implements WindowManager.OnWindo
             sendCompleteNotify(window, serial, CompleteKind.PIXMAP, CompleteMode.COPY, ust, msc);
 
             if (pixmap != null) {
-                Texture srcTexture = pixmap.drawable.getTexture();
-                if (srcTexture instanceof GPUImage) {
-                    GPUImage.createOrObtain(xServer, content, false, true);
-                    if (eglContextPtr == 0) createCopyEGLContext(client);
-                    content.getTexture().copyFromSource(srcTexture);
-                    content.forceUpdate();
-                }
-                else {
-                    GPUImage.createOrObtain(xServer, content, true, true);
-                    content.copyArea((short)0, (short)0, xOff, yOff, pixmap.drawable.width, pixmap.drawable.height, pixmap.drawable);
-                }
+                GPUImage.createOrObtain(xServer, content, true, true);
+                content.copyArea((short)0, (short)0, xOff, yOff, pixmap.drawable.width, pixmap.drawable.height, pixmap.drawable);
 
                 int fpsLimit = xServer.getRenderer() != null ? xServer.getRenderer().getFpsLimit() : 0;
                 if (fpsLimit > 0) {

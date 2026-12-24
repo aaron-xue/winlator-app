@@ -12,6 +12,9 @@
 #include "winlator.h"
 #include "file_utils.h"
 
+// Shared host EGL context used by the container OpenGL drivers (virglrenderer /
+// gladiorenderer) to create their own GLES contexts. This is NOT part of the display
+// compositor path (which is pure Vulkan); it exists solely so guest OpenGL continues to work.
 EGLContext globalEGLContext = EGL_NO_CONTEXT;
 
 JNIEXPORT jobjectArray JNICALL

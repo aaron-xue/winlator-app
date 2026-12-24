@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import com.winlator.core.MmkvPreferences
 import com.winlator.core.AppUtils
 import com.winlator.ui.MainScreen
+import com.winlator.ui.ProvideGamepadState
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.xenvironment.RootFSInstaller
 
@@ -54,30 +55,32 @@ class MainActivity : BaseActivity() {
         val darkTheme = appTheme != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         setContent {
-            WinlatorTheme(darkTheme = darkTheme) {
-                MainScreen(
-                    selectedItemId = R.id.menu_item_shortcuts,
-                    showSettings = false,
-                    onNavigate = { itemId ->
-                        if (itemId == R.id.menu_item_settings) {
-                            startActivity(Intent(this, SettingsActivity::class.java))
-                        }
-                    },
-                    onToolbarReady = { toolbar ->
-                        setSupportActionBar(toolbar)
-                    },
-                    onReady = ::onContentReady,
-                    fragmentContainer = {
-                        AndroidView(
-                            factory = { context ->
-                                FrameLayout(context).apply {
-                                    id = R.id.FLFragmentContainer
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    },
-                )
+            ProvideGamepadState {
+                WinlatorTheme(darkTheme = darkTheme) {
+                    MainScreen(
+                        selectedItemId = R.id.menu_item_shortcuts,
+                        showSettings = false,
+                        onNavigate = { itemId ->
+                            if (itemId == R.id.menu_item_settings) {
+                                startActivity(Intent(this, SettingsActivity::class.java))
+                            }
+                        },
+                        onToolbarReady = { toolbar ->
+                            setSupportActionBar(toolbar)
+                        },
+                        onReady = ::onContentReady,
+                        fragmentContainer = {
+                            AndroidView(
+                                factory = { context ->
+                                    FrameLayout(context).apply {
+                                        id = R.id.FLFragmentContainer
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        },
+                    )
+                }
             }
         }
     }

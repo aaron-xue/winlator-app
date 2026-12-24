@@ -3,6 +3,7 @@ package com.winlator
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -32,7 +33,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.VideogameAsset
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,7 +78,7 @@ import com.winlator.core.MmkvPreferences
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.container.Shortcut
-import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.ShortcutSettingsDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.ArrayUtils
@@ -86,8 +86,11 @@ import com.winlator.core.FileUtils
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadDispatcher
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.HomeScreenState
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorTextField
@@ -108,6 +111,7 @@ class ShortcutsFragment : Fragment() {
     private var selectedIndex by mutableStateOf(0)
     private var showPasteButton by mutableStateOf(false)
     private var showAddShortcutDialog by mutableStateOf(false)
+    private var settingsMenuExpanded by mutableStateOf(false)
 
     private class Clipboard(
         var targetDir: File?,
@@ -144,6 +148,12 @@ class ShortcutsFragment : Fragment() {
         super.onResume()
         manager.reload()
         refreshContent()
+        GamepadDispatcher.setHandler(::handleGamepadKey)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        GamepadDispatcher.setHandler(null)
     }
 
     fun refreshContent() {
@@ -224,15 +234,21 @@ class ShortcutsFragment : Fragment() {
                         )
                     }
                 }
-                FloatingActionButton(
-                    onClick = { addShortcut() },
-                    containerColor = MaterialTheme.colorScheme.primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.icon_add),
-                        contentDescription = null,
-                        tint = Color.White,
-                    )
+                    GamepadKeyHint("X")
+                    FloatingActionButton(
+                        onClick = { addShortcut() },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.icon_add),
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
 
@@ -363,7 +379,6 @@ class ShortcutsFragment : Fragment() {
         onRun: () -> Unit,
         menuItems: @Composable () -> Unit,
     ) {
-        var menuExpanded by remember { mutableStateOf(false) }
         val isFolder = item.file.isDirectory
         Column(Modifier.widthIn(max = 640.dp)) {
             Text(
@@ -402,11 +417,12 @@ class ShortcutsFragment : Fragment() {
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
+                GamepadKeyHint("A")
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.15f))
-                        .clickable { menuExpanded = true }
+                        .clickable { settingsMenuExpanded = true }
                         .padding(11.dp),
                 ) {
                     Icon(
@@ -415,10 +431,11 @@ class ShortcutsFragment : Fragment() {
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(expanded = settingsMenuExpanded, onDismissRequest = { settingsMenuExpanded = false }) {
                         menuItems()
                     }
                 }
+                GamepadKeyHint("Y")
             }
         }
     }
@@ -561,6 +578,45 @@ class ShortcutsFragment : Fragment() {
         refreshContent()
     }
 
+    private fun handleGamepadKey(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                itemsList.getOrNull(selectedIndex)?.let { runFromShortcut(it) } != null
+            }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                if (itemsList.getOrNull(selectedIndex) != null) {
+                    settingsMenuExpanded = true
+                    true
+                }
+                else {
+                    startActivity(Intent(requireContext(), SettingsActivity::class.java))
+                    true
+                }
+            }
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                addShortcut()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> onBackPressed()
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (itemsList.isNotEmpty() && selectedIndex > 0) {
+                    selectedIndex--
+                    true
+                }
+                else false
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (itemsList.isNotEmpty() && selectedIndex < itemsList.size - 1) {
+                    selectedIndex++
+                    true
+                }
+                else false
+            }
+            else -> false
+        }
+    }
+
     private fun instantiateClipboard(files: Array<File>, cutMode: Boolean) {
         clipboard = Clipboard(null, files, cutMode)
         showPasteButton = true
@@ -636,7 +692,6 @@ class ShortcutsFragment : Fragment() {
         var selectedExePath by remember { mutableStateOf<String?>(null) }
         var gameName by remember { mutableStateOf("") }
         var selectedContainer by remember { mutableStateOf(folderContainer ?: containers.firstOrNull()) }
-        var containerMenuExpanded by remember { mutableStateOf(false) }
 
         val canAdd = selectedExePath != null && selectedContainer != null && gameName.isNotBlank()
 
@@ -699,47 +754,12 @@ class ShortcutsFragment : Fragment() {
                 if (folderContainer == null && containers.size > 1) {
                     Spacer(Modifier.height(8.dp))
 
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                                .clickable { containerMenuExpanded = true }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = selectedContainer?.name ?: stringResource(R.string.container),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = containerMenuExpanded,
-                            onDismissRequest = { containerMenuExpanded = false },
-                        ) {
-                            containers.forEach { c ->
-                                DropdownMenuItem(
-                                    text = { Text(c.name) },
-                                    onClick = {
-                                        selectedContainer = c
-                                        containerMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    WinlatorDropdown(
+                        items = containers.map { it.name },
+                        selectedIndex = selectedContainer?.let { containers.indexOf(it) }?.coerceAtLeast(0) ?: 0,
+                        onSelect = { index -> selectedContainer = containers[index] },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -798,7 +818,7 @@ class ShortcutsFragment : Fragment() {
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
                 clearClipboard()
-                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_file) {
+                ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_file) {
                     item.remove()
                     refreshContent()
                 }

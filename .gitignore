@@ -10,3 +10,4 @@
 local.properties
 app/src/main/assets/rootfs.tzst
 app/src/main/cpp/winlator/build/
+app/release

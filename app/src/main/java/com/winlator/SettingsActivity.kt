@@ -2,7 +2,9 @@ package com.winlator
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MenuItem
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Row
@@ -22,7 +24,11 @@ import com.winlator.core.MmkvPreferences
 import com.winlator.container.ContainerManager
 import com.winlator.contentdialog.AboutDialog
 import com.winlator.core.AppUtils
+import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.MainScreen
+import com.winlator.ui.ProvideGamepadState
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.WinlatorFilledButton
 import com.winlator.ui.theme.WinlatorTheme
 
 class SettingsActivity : BaseActivity() {
@@ -44,43 +50,67 @@ class SettingsActivity : BaseActivity() {
         val darkTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) != SettingsFragment.APP_THEME_LIGHT.toInt()
 
         setContent {
-            WinlatorTheme(darkTheme = darkTheme) {
-                MainScreen(
-                    selectedItemId = selectedMenuItemId,
-                    showSettings = true,
-                    onNavigate = ::navigate,
-                    onToolbarReady = { toolbar ->
-                        setSupportActionBar(toolbar)
-                    },
-                    onReady = { onContentReady(intent) },
-                    onBack = ::onHomeClicked,
-                    fragmentContainer = {
-                        AndroidView(
-                            factory = { context ->
-                                FrameLayout(context).apply {
-                                    id = R.id.FLFragmentContainer
+            ProvideGamepadState {
+                WinlatorTheme(darkTheme = darkTheme) {
+                    MainScreen(
+                        selectedItemId = selectedMenuItemId,
+                        showSettings = true,
+                        onNavigate = { itemId ->
+                            SettingsPaneFocusBridge.focusRightRequest.value++
+                            navigate(itemId)
+                        },
+                        onToolbarReady = { toolbar ->
+                            setSupportActionBar(toolbar)
+                        },
+                        onReady = { onContentReady(intent) },
+                        onBack = ::onHomeClicked,
+                        fragmentContainer = {
+                            AndroidView(
+                                factory = { context ->
+                                    FrameLayout(context).apply {
+                                        id = R.id.FLFragmentContainer
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        },
+                        toolbarAction = {
+                            when (selectedMenuItemId) {
+                                R.id.menu_item_components -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        GamepadKeyHint("X")
+                                        Spacer(Modifier.width(6.dp))
+                                        RefreshButton(onClick = {
+                                            (currentFragment as? ComponentsFragment)?.refresh()
+                                        })
+                                        Spacer(Modifier.width(8.dp))
+                                        GamepadKeyHint("Y")
+                                        Spacer(Modifier.width(6.dp))
+                                        InstallFromFileButton(onClick = {
+                                            (currentFragment as? ComponentsFragment)?.installFromFile()
+                                        })
+                                    }
                                 }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    },
-                    toolbarAction = {
-                        if (selectedMenuItemId == R.id.menu_item_components) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(end = 8.dp),
-                            ) {
-                                RefreshButton(onClick = {
-                                    (currentFragment as? ComponentsFragment)?.refresh()
-                                })
-                                Spacer(Modifier.width(8.dp))
-                                InstallFromFileButton(onClick = {
-                                    (currentFragment as? ComponentsFragment)?.installFromFile()
-                                })
+                                R.id.menu_item_settings -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        GamepadKeyHint("Y")
+                                        Spacer(Modifier.width(6.dp))
+                                        WinlatorFilledButton(
+                                            text = getString(R.string.ok),
+                                            onClick = { (currentFragment as? SettingsFragment)?.onConfirm() },
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
     }
@@ -102,6 +132,12 @@ class SettingsActivity : BaseActivity() {
     }
 
     fun navigate(itemId: Int) {
+        // 已在目标页面时无需重建 Fragment（例如左右分栏跳转时重选当前项），
+        // 此时依赖 SettingsPaneFocusBridge 让右侧内容重新聚焦第一个元素即可。
+        if (itemId != R.id.menu_item_about && itemId == selectedMenuItemId && currentFragment != null) {
+            return
+        }
+
         val fragmentManager = supportFragmentManager
         if (fragmentManager.backStackEntryCount > 0) {
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
@@ -115,6 +151,24 @@ class SettingsActivity : BaseActivity() {
             R.id.menu_item_settings -> showFragment(SettingsFragment())
             R.id.menu_item_about -> AboutDialog(this).show()
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // 左右分栏：焦点在右侧内容区时，按左方向键（十字键/摇杆）或 B 键/返回键返回左侧菜单。
+        val isLeftKey = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        val isBackKey = event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && (isLeftKey || isBackKey)) {
+            val container = findViewById<View>(R.id.FLFragmentContainer)
+            if (container != null && container.hasFocus()) {
+                // 先交给 Compose 处理：左方向键在内容区内部继续向左移动焦点（仅在左侧边缘才跨回菜单），
+                // B 键则先让输入框等子控件消费（如退出编辑态），未消费时才跨回菜单。
+                if (!super.dispatchKeyEvent(event)) {
+                    SettingsPaneFocusBridge.focusLeftRequest.value++
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun onHomeClicked() {

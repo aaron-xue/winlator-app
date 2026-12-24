@@ -767,25 +767,26 @@ object DirectoryPickerDialog {
             showPathInput = false
         }
 
-        DisposableEffect(window) {
-            val restore =
-                bindDialogBack(window) {
-                    when {
-                        showPathInput -> showPathInput = false
-                        renameTarget != null -> renameTarget = null
-                        showNewFolder -> showNewFolder = false
-                        deleteTargets != null -> deleteTargets = null
-                        runTarget != null -> runTarget = null
-                        transferProgress != null -> transferJob?.cancel()
-                        menuTarget != null -> menuTarget = null
-                        rootsExpanded -> rootsExpanded = false
-                        multiSelect -> {
-                            multiSelect = false
-                            selectedPaths = emptySet()
-                        }
-                        else -> onDismiss()
-                    }
+        fun handleBack() {
+            when {
+                showPathInput -> showPathInput = false
+                renameTarget != null -> renameTarget = null
+                showNewFolder -> showNewFolder = false
+                deleteTargets != null -> deleteTargets = null
+                runTarget != null -> runTarget = null
+                transferProgress != null -> transferJob?.cancel()
+                menuTarget != null -> menuTarget = null
+                rootsExpanded -> rootsExpanded = false
+                multiSelect -> {
+                    multiSelect = false
+                    selectedPaths = emptySet()
                 }
+                else -> onDismiss()
+            }
+        }
+
+        DisposableEffect(window) {
+            val restore = bindDialogBack(window, ::handleBack)
             onDispose { restore?.invoke() }
         }
 
@@ -836,7 +837,8 @@ object DirectoryPickerDialog {
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 360.dp),
+                        .heightIn(min = 360.dp)
+                        .controllerBack(onBack = ::handleBack),
                 shape = RoundedCornerShape(16.dp),
                 color = CardDark,
                 border = BorderStroke(1.dp, CardBorder),
@@ -1310,6 +1312,7 @@ object DirectoryPickerDialog {
         path: String,
         onClick: () -> Unit,
     ) {
+        val interactionSource = remember { MutableInteractionSource() }
         Box(
             modifier =
                 Modifier
@@ -1317,11 +1320,14 @@ object DirectoryPickerDialog {
                     .clip(RoundedCornerShape(12.dp))
                     .background(BgDark)
                     .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                    .winlatorFocusRing(interactionSource, RoundedCornerShape(12.dp))
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = interactionSource,
                         indication = null,
                         onClick = onClick,
-                    ).padding(horizontal = CurrentPathHorizontalPadding, vertical = 4.dp),
+                    )
+                    .controllerConfirm { onClick() }
+                    .padding(horizontal = CurrentPathHorizontalPadding, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
@@ -1396,9 +1402,11 @@ object DirectoryPickerDialog {
                                 },
                                 onClick = { onRootSelected(File(root.path)) },
                                 modifier =
-                                    Modifier.background(
-                                        if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
-                                    ),
+                                    Modifier
+                                        .background(
+                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                        )
+                                        .controllerConfirm { onRootSelected(File(root.path)) },
                             )
                         }
                         roots.forEachIndexed { index, root ->
@@ -1416,9 +1424,11 @@ object DirectoryPickerDialog {
                                 },
                                 onClick = { onRootSelected(root) },
                                 modifier =
-                                    Modifier.background(
-                                        if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
-                                    ),
+                                    Modifier
+                                        .background(
+                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                        )
+                                        .controllerConfirm { onRootSelected(root) },
                             )
                         }
                     }
@@ -1491,6 +1501,8 @@ object DirectoryPickerDialog {
                                 )
                             }
                         }
+                        .winlatorFocusRing(interaction, RoundedCornerShape(10.dp))
+                        .controllerConfirm { onClick() }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1603,17 +1615,21 @@ object DirectoryPickerDialog {
         val chipBorder = if (highlight) Accent.copy(alpha = if (active) 0.9f else 0.4f) else CardBorder
         val iconTint = if (highlight) Accent else TextSecondary
         val labelColor = if (highlight) Accent else TextPrimary
+        val interactionSource = remember { MutableInteractionSource() }
         Row(
             modifier =
                 modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(chipBackground)
                     .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
+                    .winlatorFocusRing(interactionSource, RoundedCornerShape(10.dp))
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = interactionSource,
                         indication = if (highlight) rememberRipple(color = Accent) else null,
                         onClick = onClick,
-                    ).padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 6.dp),
+                    )
+                    .controllerConfirm { onClick() }
+                    .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 6.dp),
             horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1953,9 +1969,11 @@ object DirectoryPickerDialog {
                                 },
                                 onClick = { onRootSelected(root.path) },
                                 modifier =
-                                    Modifier.background(
-                                        if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
-                                    ),
+                                    Modifier
+                                        .background(
+                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                        )
+                                        .controllerConfirm { onRootSelected(root.path) },
                             )
                         }
                     }
@@ -2016,6 +2034,7 @@ object DirectoryPickerDialog {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         containers.forEachIndexed { index, c ->
+                            val interactionSource = remember(c.id) { MutableInteractionSource() }
                             Row(
                                 modifier =
                                     Modifier
@@ -2023,11 +2042,14 @@ object DirectoryPickerDialog {
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(PanelDark)
                                         .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                                        .winlatorFocusRing(interactionSource, RoundedCornerShape(10.dp))
                                         .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
+                                            interactionSource = interactionSource,
                                             indication = null,
                                             onClick = { onPick(c.id) },
-                                        ).padding(horizontal = 12.dp, vertical = 12.dp),
+                                        )
+                                        .controllerConfirm { onPick(c.id) }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(

@@ -7,6 +7,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,10 +30,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +114,7 @@ fun MainScreen(
                             onClick = { onNavigate(R.id.menu_item_settings) },
                             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
                             tint = homeContentColor,
+                            keyHint = "☰",
                         )
                     }
                 }
@@ -200,20 +207,34 @@ private fun TopIcon(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onBackground,
+    keyHint: String? = null,
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        contentAlignment = Alignment.Center,
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(50)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
     ) {
-        Icon(
-            painter = painterResource(painter),
-            contentDescription = description,
-            modifier = Modifier.size(22.dp),
-            tint = tint,
-        )
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                .controllerMenu { onClick() }
+                .padding(10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(painter),
+                contentDescription = description,
+                modifier = Modifier.size(22.dp),
+                tint = tint,
+            )
+        }
+        if (keyHint != null) {
+            Spacer(Modifier.width(6.dp))
+            GamepadKeyHint(keyHint)
+        }
     }
 }
 
@@ -230,15 +251,38 @@ private fun NavigationPanel(
             .width(232.dp)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
-            .border(width = 1.dp, color = MaterialTheme.colorScheme.outline),
+            .border(width = 1.dp, color = MaterialTheme.colorScheme.outline)
+            .controllerBack(onBack = { onBack?.invoke() }),
     ) {
         SidebarHeader(onBack)
 
         Spacer(Modifier.height(4.dp))
 
-        settingsNavItems.forEach { item ->
+        val inputModeManager = LocalInputModeManager.current
+        val itemFocusRequesters = remember { settingsNavItems.map { FocusRequester() } }
+        settingsNavItems.forEachIndexed { index, item ->
             val selected = item.id == selectedItemId
-            NavigationItem(item, selected) { onNavigate(item.id) }
+            NavigationItem(
+                item = item,
+                selected = selected,
+                focusRequester = itemFocusRequesters[index],
+                focusOnUp = itemFocusRequesters[(index - 1 + settingsNavItems.size) % settingsNavItems.size],
+                focusOnDown = itemFocusRequesters[(index + 1) % settingsNavItems.size],
+            ) { onNavigate(item.id) }
+        }
+
+        LaunchedEffect(Unit) {
+            itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
+        }
+
+        val focusLeftRequest = SettingsPaneFocusBridge.focusLeftRequest.value
+        LaunchedEffect(focusLeftRequest) {
+            if (focusLeftRequest > 0) {
+                val index = settingsNavItems.indexOfFirst { it.id == selectedItemId }
+                if (index >= 0) {
+                    itemFocusRequesters[index].requestFocusWhenReady(inputModeManager = inputModeManager)
+                }
+            }
         }
 
         Spacer(Modifier.height(navBottomInset))
@@ -247,11 +291,17 @@ private fun NavigationPanel(
 
 @Composable
 private fun SidebarHeader(onBack: (() -> Unit)?) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(10.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = onBack != null) { onBack?.invoke() }
+            .clip(shape)
+            .winlatorFocusRing(interactionSource, shape, enabled = onBack != null)
+            .focusProperties { canFocus = false }
+            .clickable(interactionSource = interactionSource, indication = null, enabled = onBack != null) { onBack?.invoke() }
+            .controllerConfirm(enabled = onBack != null) { onBack?.invoke() }
             .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 14.dp),
     ) {
         Icon(
@@ -275,8 +325,12 @@ private fun SidebarHeader(onBack: (() -> Unit)?) {
 private fun NavigationItem(
     item: NavItem,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
+    focusOnUp: FocusRequester? = null,
+    focusOnDown: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
@@ -287,7 +341,15 @@ private fun NavigationItem(
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else Color.Transparent
             )
-            .clickable(onClick = onClick)
+            .winlatorFocusRing(interactionSource, shape)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusProperties {
+                if (focusOnUp != null) up = focusOnUp
+                if (focusOnDown != null) down = focusOnDown
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .controllerConfirm { onClick() }
+            .controllerRight { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

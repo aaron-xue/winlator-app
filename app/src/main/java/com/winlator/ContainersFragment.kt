@@ -14,7 +14,7 @@ import androidx.fragment.app.Fragment
 import com.winlator.core.MmkvPreferences
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
-import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.StorageInfoDialog
 import com.winlator.core.ContainerSettingsComposeDialog
 import com.winlator.core.PreloaderDialog
@@ -74,7 +74,7 @@ class ContainersFragment : Fragment() {
     }
 
     private fun duplicateContainer(container: Container) {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_container) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_duplicate_this_container) {
             preloaderDialog.show(R.string.duplicating_container)
             manager.duplicateContainerAsync(container) {
                 preloaderDialog.close()
@@ -84,7 +84,7 @@ class ContainersFragment : Fragment() {
     }
 
     private fun removeContainer(container: Container) {
-        ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_container) {
+        ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_container) {
             preloaderDialog.show(R.string.removing_container)
             manager.removeContainerAsync(container) {
                 preloaderDialog.close()

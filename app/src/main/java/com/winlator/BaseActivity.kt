@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.winlator.container.Container
@@ -18,6 +19,7 @@ import com.winlator.core.LocaleHelper
 import com.winlator.core.PreloaderDialog
 import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadDispatcher
 import com.winlator.win32.MSLink
 import com.winlator.win32.PEParser
 import java.io.File
@@ -119,5 +121,10 @@ abstract class BaseActivity : AppCompatActivity() {
                 newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && fragment is ShortcutsFragment) {
             fragment.onOrientationChanged()
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (GamepadDispatcher.dispatch(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 }

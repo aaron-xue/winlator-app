@@ -306,15 +306,18 @@ void GLRenderer_drawImmediate(GLRenderer* renderer) {
     glFlush();
     renderer->geometry.indices.position = 0;
     renderer->geometry.vertices.position = 0;
+    renderer->activeMaterial = NULL;
     GLRenderer_disableUnusedVertexAttributes(renderer);
 
     if (clientState->program) {
+        glUseProgram(clientState->program->id);
+
         for (int i = 0; i < VERTEX_ATTRIB_COUNT; i++) {
             if (clientState->vao->attribs[i].boundBuffer) {
                 GLVertexAttrib* vertexAttrib = &clientState->vao->attribs[i];
-                glBindBuffer(GL_ARRAY_BUFFER, clientState->vao->attribs[i].boundBuffer);
-                int location = clientState->program->location.attributes[i];
-                GLRenderer_enableVertexAttribute(renderer, location);
+                glBindBuffer(GL_ARRAY_BUFFER, clientState->vao->attribs[i].boundBuffer->id);
+                int location = GLVertexArrayObject_getLocation(clientState, i);
+                if (vertexAttrib->enabled) GLRenderer_enableVertexAttribute(renderer, location);
                 glVertexAttribPointer(location, vertexAttrib->size, vertexAttrib->type, vertexAttrib->normalized, vertexAttrib->stride, vertexAttrib->pointer);
             }
         }
@@ -968,6 +971,20 @@ int GLRenderer_getParamsv(GLRenderer* renderer, GLenum pname, GLenum type, void*
                 case GL_COLOR_CLEAR_VALUE:
                     paramSize = 4 * sizeof(GLint);
                     break;
+                case GL_MAX_VIEWPORT_DIMS:
+                    paramSize = 2 * sizeof(GLint);
+                    break;
+                case GL_COMPRESSED_TEXTURE_FORMATS: {
+                    // The list length is only known at runtime, and the host
+                    // writes the whole list in one call. Sized as a single
+                    // GLint, that write runs past the caller's buffer, which is
+                    // what took the process down when the format list was
+                    // queried.
+                    GLint count = 0;
+                    glGetIntegerv(GL_NUM_COMPRESSED_TEXTURE_FORMATS, &count);
+                    if (count > 0) paramSize = (int)(count * sizeof(GLint));
+                    break;
+                }
             }
 
             switch (type) {

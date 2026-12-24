@@ -56,7 +56,7 @@ public class GraphicsDriverPicker {
         return graphicsDriverConfig.toString();
     }
 
-    private static void showGraphicsDriverConfigDialog(String graphicsDriver, View anchor) {
+    public static void showGraphicsDriverConfigDialog(String graphicsDriver, View anchor) {
         switch (graphicsDriver) {
             case GraphicsDrivers.TURNIP:
                 (new TurnipConfigDialog(anchor)).show();

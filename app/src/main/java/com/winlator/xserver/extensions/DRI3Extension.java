@@ -117,7 +117,7 @@ public class DRI3Extension extends Extension {
 
         GPUImage texture = GPUImage.createOrObtain(xServer, content, false, true);
         short stride = texture.getStride();
-        int nativeHandle = texture.getNativeHandle();
+        int nativeHandle = texture.getAhbFd();
 
         xServer.debugPrint("bufferFromPixmap handle "+nativeHandle+", width "+content.width+", height "+content.height+", stride "+stride);
 

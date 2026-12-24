@@ -1,56 +1,9 @@
 package com.winlator.renderer.effects;
 
-import com.winlator.renderer.material.ScreenMaterial;
-import com.winlator.renderer.material.ShaderMaterial;
-
 public class ColorEffect extends Effect {
     private float brightness = 0.0f;
     private float contrast = 0.0f;
     private float gamma = 1.0f;
-
-    @Override
-    public ScreenMaterial createMaterial() {
-        final ShaderMaterial.Uniform brightnessUniform = new ShaderMaterial.Uniform("brightness");
-        final ShaderMaterial.Uniform contrastUniform = new ShaderMaterial.Uniform("contrast");
-        final ShaderMaterial.Uniform gammaUniform = new ShaderMaterial.Uniform("gamma");
-
-        return new ScreenMaterial() {
-            @Override
-            protected String getFragmentShader() {
-                return String.join("\n",
-                    "precision highp float;",
-
-                    "uniform sampler2D screenTexture;",
-                    "uniform float brightness;",
-                    "uniform float contrast;",
-                    "uniform float gamma;",
-                    "in vec2 vUV;",
-
-                    "layout(location = 0) out vec4 outFragColor;",
-
-                    "void main() {",
-                        "vec4 texelColor = texture(screenTexture, vUV);",
-                        "vec3 color = texelColor.rgb;",
-
-                        "color = clamp(color + brightness, 0.0, 1.0);",
-                        "color = (color - 0.5) * clamp(contrast + 1.0, 0.5, 2.0) + 0.5;",
-                        "color = pow(color, vec3(1.0 / gamma));",
-
-                        "outFragColor = vec4(color, texelColor.a);",
-                    "}"
-                );
-            }
-
-            @Override
-            public void use() {
-                super.use();
-
-                setUniformFloat(brightnessUniform, brightness);
-                setUniformFloat(contrastUniform, contrast);
-                setUniformFloat(gammaUniform, gamma);
-            }
-        };
-    }
 
     public float getBrightness() {
         return brightness;
@@ -74,5 +27,23 @@ public class ColorEffect extends Effect {
 
     public void setGamma(float gamma) {
         this.gamma = gamma;
+    }
+
+    @Override
+    public int getNativeType() {
+        return TYPE_COLORADJ;
+    }
+
+    @Override
+    public float[] getParams() {
+        return new float[]{0f, brightness, contrast, gamma};
+    }
+
+    @Override
+    public void writeParams(float[] out, int offset) {
+        out[offset] = 0f;
+        out[offset + 1] = brightness;
+        out[offset + 2] = contrast;
+        out[offset + 3] = gamma;
     }
 }

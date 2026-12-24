@@ -32,10 +32,10 @@ public class DrawableManager extends XResourceManager implements XResourceManage
 
     public void removeDrawable(int id) {
         Drawable drawable = drawables.get(id);
+        if (drawable == null) return;
 
         final Texture texture = drawable.getTexture();
         if (texture != null) {
-            if (texture.getOwner() == drawable) texture.setOwner(null);
             xServer.getRenderer().xServerView.queueEvent(texture::destroy);
         }
 

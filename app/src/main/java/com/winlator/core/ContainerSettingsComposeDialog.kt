@@ -3,15 +3,21 @@ package com.winlator.core
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -52,25 +58,40 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -80,6 +101,8 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.preference.PreferenceManager
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.winlator.BaseActivity
+import com.winlator.MainActivity
 import com.winlator.R
 import com.winlator.SettingsFragment
 import com.winlator.box64.Box64Preset
@@ -87,31 +110,40 @@ import com.winlator.box64.Box64PresetManager
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.container.DXWrapperPicker
+import com.winlator.container.DXWrappers
 import com.winlator.container.GraphicsDriverPicker
 import com.winlator.container.GraphicsDrivers
 import com.winlator.contentdialog.AddEnvVarDialog
 import com.winlator.contentdialog.AudioDriverConfigDialog
 import com.winlator.contentdialog.ContentDialog
+import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.VortekConfigDialog
 import com.winlator.ui.DirectoryPickerDialog
+import com.winlator.ui.GamepadKeyHint
+import com.winlator.ui.WinlatorActionButton
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
+import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorFilledButton
+import com.winlator.ui.WinlatorMultiSelectDropdown
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorRadioRow
 import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.controllerConfirm
+import com.winlator.ui.controllerRight
+import com.winlator.ui.controllerY
+import com.winlator.ui.requestFocusWhenReady
 import com.winlator.ui.theme.WinlatorTheme
-import com.winlator.widget.CPUListView
-import com.winlator.widget.ColorPickerView
+import com.winlator.ui.winlatorFocusRing
 import com.winlator.widget.EnvVarsView
 import com.winlator.widget.FrameRating
-import com.winlator.widget.ImagePickerView
 import com.winlator.win32.MSLogFont
 import com.winlator.win32.WinVersions
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +152,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 class ContainerSettingsComposeDialog(
     private val activity: Activity,
@@ -162,6 +195,7 @@ class ContainerSettingsComposeDialog(
         onClick: () -> Unit,
     ) {
         val shape = RoundedCornerShape(12.dp)
+        val interactionSource = remember { MutableInteractionSource() }
         Row(
             modifier =
                 Modifier
@@ -172,7 +206,9 @@ class ContainerSettingsComposeDialog(
                         if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         shape,
                     )
-                    .clickable { onClick() }
+                    .winlatorFocusRing(interactionSource, shape)
+                    .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+                    .controllerConfirm { onClick() }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -304,20 +340,32 @@ class ContainerSettingsComposeDialog(
         // Graphics driver
         val oldGraphicsDriverConfig = if (isEditMode) currentContainer?.graphicsDriverConfig ?: "" else ""
         val selectedGraphicsDriver = if (isEditMode) currentContainer?.graphicsDriver ?: "" else GraphicsDrivers.getDefaultDriver(context)
-        val (graphicsDriverContainer, graphicsDriverPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = GraphicsDriverPicker(containerView, selectedGraphicsDriver, oldGraphicsDriverConfig)
-            containerView to picker
+        val vulkanDriverOptions = remember { GraphicsDrivers.getItems("Vulkan").toList() }
+        val openglDriverOptions = remember { GraphicsDrivers.getItems("OpenGL").toList() }
+        val graphicsDriverIdentifiers = remember { GraphicsDrivers.parseIdentifiers(selectedGraphicsDriver) }
+        val graphicsDriverConfigs = remember { GraphicsDrivers.parseConfigs(selectedGraphicsDriver, oldGraphicsDriverConfig) }
+        var vulkanDriverPosition by remember {
+            mutableStateOf(vulkanDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[0]) }.coerceAtLeast(0))
         }
+        var openglDriverPosition by remember {
+            mutableStateOf(openglDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[1]) }.coerceAtLeast(0))
+        }
+        val vulkanDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[0].toString() } }
+        val openglDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[1].toString() } }
 
         // DX wrapper
         val oldDXWrapperConfig = if (isEditMode) currentContainer?.getDXWrapperConfig() ?: "" else ""
         val selectedDXWrapper = if (isEditMode) currentContainer?.getDXWrapper() ?: "" else Container.DEFAULT_DXWRAPPER
-        val (dxWrapperContainer, dxWrapperPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = DXWrapperPicker(containerView, graphicsDriverPicker, selectedDXWrapper, oldDXWrapperConfig)
-            containerView to picker
+        val direct3DWrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.WINED3D), DXWrappers.getName(DXWrappers.DXVK)) }
+        val directX12WrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.VKD3D)) }
+        val parsedDXWrapper = remember { DXWrappers.parseIdentifier(selectedDXWrapper) }
+        val dxWrapperConfigs = remember { DXWrappers.parseConfigs(selectedDXWrapper, oldDXWrapperConfig) }
+        var direct3DWrapperPosition by remember {
+            mutableStateOf(direct3DWrapperOptions.indexOfFirst { it == DXWrappers.getName(parsedDXWrapper) }.coerceAtLeast(0))
         }
+        var directX12WrapperPosition by remember { mutableStateOf(0) }
+        val direct3DWrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[0].toString() } }
+        val directX12WrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[1].toString() } }
 
         // Audio driver
         val audioDriverIdentifier = if (isEditMode) currentContainer?.audioDriver ?: "" else Container.DEFAULT_AUDIO_DRIVER
@@ -379,7 +427,7 @@ class ContainerSettingsComposeDialog(
         val fpsLimitOptions = context.resources.getStringArray(R.array.max_framerate_entries).toList()
         var fpsLimitPosition by remember {
             mutableStateOf(
-                fpsLimitValues.indexOf((if (isEditMode) currentContainer?.getExtra("fpsLimit", "30") else "30")).coerceAtLeast(0)
+                fpsLimitValues.indexOf((if (isEditMode) currentContainer?.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT) else Container.DEFAULT_FPS_LIMIT)).coerceAtLeast(0)
             )
         }
 
@@ -400,15 +448,14 @@ class ContainerSettingsComposeDialog(
         }
 
         // CPU lists
-        val cpuListView = remember {
-            CPUListView(context).apply {
-                setCheckedCPUList(if (isEditMode) currentContainer?.getCPUList(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList())
-            }
+        val numProcessors = Runtime.getRuntime().availableProcessors()
+        val cpuSelection = remember {
+            val src = if (isEditMode) currentContainer?.getCPUList(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList()
+            mutableStateListOf<Boolean>().apply { addAll(parseCpuList(src, numProcessors)) }
         }
-        val cpuListViewWoW64 = remember {
-            CPUListView(context).apply {
-                setCheckedCPUList(if (isEditMode) currentContainer?.getCPUListWoW64(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList())
-            }
+        val cpuSelectionWoW64 = remember {
+            val src = if (isEditMode) currentContainer?.getCPUListWoW64(true) ?: Container.getFallbackCPUList() else Container.getFallbackCPUList()
+            mutableStateListOf<Boolean>().apply { addAll(parseCpuList(src, numProcessors)) }
         }
 
         // Desktop theme
@@ -417,23 +464,21 @@ class ContainerSettingsComposeDialog(
         )
         var desktopThemeLight by remember { mutableStateOf(desktopTheme.theme == WineThemeManager.Theme.LIGHT) }
         var desktopBackgroundTypePosition by remember { mutableStateOf(desktopTheme.backgroundType.ordinal) }
-        val colorPickerView = remember {
-            ColorPickerView(context).apply { setColor(desktopTheme.backgroundColor) }
-        }
-        val imagePickerView = remember {
-            ImagePickerView(context).apply { setSelectedSource(desktopTheme.wallpaperId) }
-        }
+        var desktopBackgroundColor by remember { mutableStateOf(desktopTheme.backgroundColor) }
+        var desktopWallpaperId by remember { mutableStateOf(desktopTheme.wallpaperId) }
 
         // Wine configuration registry values
         val wineConfig = remember {
             val containerDir = if (isEditMode) currentContainer?.rootDir else null
             val userRegFile = File(containerDir, ".wine/user.reg")
-            var fontPosition = 0
+            var fontPosition = systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
             var dpi = 96
             var mouseWarpPosition = 0
             WineRegistryEditor(userRegFile).use { registryEditor ->
-                val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
-                fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
+                if (isEditMode) {
+                    val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
+                    fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
+                }
                 dpi = registryEditor.getDwordValue("Control Panel\\Desktop", "LogPixels", 96) ?: 96
                 mouseWarpPosition = mouseWarpOptions.indexOfFirst { it == registryEditor.getStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", "disable") }.coerceAtLeast(0)
             }
@@ -445,6 +490,8 @@ class ContainerSettingsComposeDialog(
 
         // Windows version (advanced section)
         var selectedSection by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val firstContentFocus = remember { FocusRequester() }
         var winVersionPosition by remember { mutableStateOf(defaultWinVersionPosition) }
         var winVersionOldPosition by remember { mutableStateOf(-1) }
 
@@ -469,10 +516,8 @@ class ContainerSettingsComposeDialog(
         }
 
         // Env vars
-        val envVarsView = remember {
-            EnvVarsView(context).apply {
-                setEnvVars(EnvVars(if (isEditMode) currentContainer?.envVars ?: Container.DEFAULT_ENV_VARS else Container.DEFAULT_ENV_VARS))
-            }
+        val envVarsState = remember {
+            EnvVarsState(EnvVars(if (isEditMode) currentContainer?.envVars ?: Container.DEFAULT_ENV_VARS else Container.DEFAULT_ENV_VARS))
         }
 
         // Drives
@@ -521,9 +566,9 @@ class ContainerSettingsComposeDialog(
         fun getDesktopTheme(): String {
             val type = WineThemeManager.BackgroundType.values()[desktopBackgroundTypePosition]
             val theme = if (desktopThemeLight) WineThemeManager.Theme.LIGHT else WineThemeManager.Theme.DARK
-            var result = theme.toString() + "," + type + "," + colorPickerView.getColorAsString()
+            var result = theme.toString() + "," + type + "," + String.format(Locale.ENGLISH, "#%06X", desktopBackgroundColor and 0xFFFFFF)
             if (type == WineThemeManager.BackgroundType.IMAGE) {
-                val selectedSource = imagePickerView.getSelectedSource()
+                val selectedSource = desktopWallpaperId
                 val wallpaperId = if (selectedSource != WineThemeManager.DEFAULT_WALLPAPER_ID && selectedSource.startsWith("wallpaper-")) selectedSource else "0"
                 val userWallpaperFile = WineThemeManager.getUserWallpaperFile(context)
                 result += "," + (if (userWallpaperFile.isFile && selectedSource == "user-wallpaper") userWallpaperFile.lastModified() else wallpaperId)
@@ -550,19 +595,22 @@ class ContainerSettingsComposeDialog(
         fun onConfirm() {
             val enteredName = name
             val screenSize = getScreenSize()
-            val envVars = envVarsView.envVars
-            val graphicsDriver = graphicsDriverPicker.graphicsDriver
-            val dxWrapper = dxWrapperPicker.getDXWrapper()
-            val dxWrapperConfig = dxWrapperPicker.getDXWrapperConfig()
-            val graphicsDriverConfig = graphicsDriverPicker.graphicsDriverConfig
+            val envVars = envVarsState.toEnvVars().toString()
+            val graphicsDriver = listOf(
+                StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]),
+                StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]),
+            ).joinToString(",")
+            val dxWrapper = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+            val dxWrapperConfig = "${direct3DWrapperConfigAnchor.tag}|${directX12WrapperConfigAnchor.tag}"
+            val graphicsDriverConfig = "${vulkanDriverConfigAnchor.tag}|${openglDriverConfigAnchor.tag}"
             val audioDriverConfig = audioDriverConfigAnchor.tag.toString()
             val audioDriver = StringUtils.parseIdentifier(audioDriverOptions[audioDriverPosition])
             val winComponentsStr = getWinComponents()
             val drivesStr = getDrives()
             var hudElementsMask = 0
             for (i in 0..9) if (hudElements[i]) hudElementsMask = hudElementsMask or (1 shl i)
-            val cpuList = cpuListView.getCheckedCPUListAsString()
-            val cpuListWoW64 = cpuListViewWoW64.getCheckedCPUListAsString()
+            val cpuList = cpuSelection.indices.filter { cpuSelection[it] }.joinToString(",")
+            val cpuListWoW64 = cpuSelectionWoW64.indices.filter { cpuSelectionWoW64[it] }.joinToString(",")
             val startupSelection = startupSelectionPosition.toByte()
             val box64Preset = box64Presets[box64PresetPosition].id
             val desktopThemeStr = getDesktopTheme()
@@ -605,7 +653,7 @@ class ContainerSettingsComposeDialog(
                 saveWineRegistryKeys(c)
 
                 val requireRestart = graphicsDriver == GraphicsDrivers.VORTEK && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig)
-                if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
+                if (requireRestart) ComposeConfirmDialog.show(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
 
                 onClose()
             } else {
@@ -654,6 +702,7 @@ class ContainerSettingsComposeDialog(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .controllerY { onConfirm() }
         ) {
             Column(
                 Modifier
@@ -682,14 +731,21 @@ class ContainerSettingsComposeDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    WinlatorFilledButton(
-                        text = context.getString(R.string.ok),
-                        onClick = { onConfirm() },
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(end = 8.dp),
-                    )
+                    ) {
+                        GamepadKeyHint("Y")
+                        WinlatorFilledButton(
+                            text = context.getString(R.string.ok),
+                            onClick = { onConfirm() },
+                        )
+                    }
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
+                val focusManager = LocalFocusManager.current
                 val sections = listOf(
                     context.getString(R.string.general) to Icons.Outlined.Tune,
                     context.getString(R.string.wine_configuration) to Icons.Outlined.Science,
@@ -700,8 +756,29 @@ class ContainerSettingsComposeDialog(
                 )
 
                 val sectionContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    val focusManager = LocalFocusManager.current
                     Box(
                         contentModifier
+                            .onKeyEvent { event ->
+                                val keyEvent = event.nativeKeyEvent
+                                if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                                    when (keyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                            if (!focusManager.moveFocus(FocusDirection.Left)) {
+                                                SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            }
+                                            true
+                                        }
+                                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                                            SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                } else {
+                                    false
+                                }
+                            }
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
@@ -714,7 +791,7 @@ class ContainerSettingsComposeDialog(
                                         WinlatorTextField(
                                             value = name,
                                             onValueChange = { name = it },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.fillMaxWidth().focusRequester(firstContentFocus),
                                         )
 
                                         FieldLabel(context.getString(R.string.screen_size))
@@ -759,7 +836,28 @@ class ContainerSettingsComposeDialog(
                                         }
 
                                         FieldLabel(context.getString(R.string.graphics_driver))
-                                        AndroidViewWrap(graphicsDriverContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Vulkan",
+                                                options = vulkanDriverOptions,
+                                                selectedIndex = vulkanDriverPosition,
+                                                onSelected = { vulkanDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), vulkanDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "OpenGL",
+                                                options = openglDriverOptions,
+                                                selectedIndex = openglDriverPosition,
+                                                onSelected = { openglDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]), openglDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         Row(
                                             Modifier.fillMaxWidth(),
@@ -772,7 +870,33 @@ class ContainerSettingsComposeDialog(
                                                 onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
                                             )
                                         }
-                                        AndroidViewWrap(dxWrapperContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Direct3D",
+                                                options = direct3DWrapperOptions,
+                                                selectedIndex = direct3DWrapperPosition,
+                                                onSelected = { index ->
+                                                    val newId = DXWrappers.parseIdentifier(direct3DWrapperOptions[index])
+                                                    val oldId = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+                                                    if (newId != oldId) direct3DWrapperConfigAnchor.tag = ""
+                                                    direct3DWrapperPosition = index
+                                                },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), direct3DWrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "DirectX 12",
+                                                options = directX12WrapperOptions,
+                                                selectedIndex = directX12WrapperPosition,
+                                                onSelected = { directX12WrapperPosition = it },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(directX12WrapperOptions[directX12WrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), directX12WrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         FieldLabel(context.getString(R.string.audio_driver))
                                         Row(
@@ -796,13 +920,16 @@ class ContainerSettingsComposeDialog(
 
                                     WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.hud))
+                                        val hudRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { hudEnabled = !hudEnabled }
+                                                .winlatorFocusRing(hudRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = hudRowInteractionSource, indication = null) { hudEnabled = !hudEnabled }
+                                                .controllerConfirm { hudEnabled = !hudEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -860,6 +987,7 @@ class ContainerSettingsComposeDialog(
                                             onSelected = { fpsLimitPosition = it },
                                         )
 
+                                        val frameGenRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
@@ -867,7 +995,9 @@ class ContainerSettingsComposeDialog(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .winlatorFocusRing(frameGenRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = frameGenRowInteractionSource, indication = null) { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .controllerConfirm { frameGenerationEnabled = !frameGenerationEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -910,8 +1040,10 @@ class ContainerSettingsComposeDialog(
                                     backgroundTypeOptions = desktopBackgroundTypeOptions,
                                     backgroundTypePosition = desktopBackgroundTypePosition,
                                     onBackgroundTypeChange = { desktopBackgroundTypePosition = it },
-                                    colorPickerView = colorPickerView,
-                                    imagePickerView = imagePickerView,
+                                    backgroundColor = desktopBackgroundColor,
+                                    onBackgroundColorChange = { desktopBackgroundColor = it },
+                                    wallpaperId = desktopWallpaperId,
+                                    onWallpaperIdChange = { desktopWallpaperId = it },
                                     systemFontOptions = systemFontOptions,
                                     systemFontPosition = systemFontPosition,
                                     onSystemFontChange = { systemFontPosition = it },
@@ -922,7 +1054,7 @@ class ContainerSettingsComposeDialog(
                                     onMouseWarpOverrideChange = { mouseWarpOverridePosition = it },
                                 )
                                 2 -> WinComponentsTab(winComponents, winComponentOptions, currentContainer, context)
-                                3 -> EnvVarsTab(envVarsView)
+                                3 -> EnvVarsTab(envVarsState)
                                 4 -> DrivesTab(
                                     drives = drives,
                                     driveLetters = driveLetters,
@@ -946,8 +1078,10 @@ class ContainerSettingsComposeDialog(
                                     winVersionPosition = winVersionPosition,
                                     onWinVersionChange = { winVersionPosition = it },
                                     winVersionEnabled = if (isEditMode) winVersionOldPosition != -1 else true,
-                                    cpuListView = cpuListView,
-                                    cpuListViewWoW64 = cpuListViewWoW64,
+                                    cpuSelection = cpuSelection,
+                                    onCpuToggle = { cpuSelection[it] = !cpuSelection[it] },
+                                    cpuSelectionWoW64 = cpuSelectionWoW64,
+                                    onCpuToggleWoW64 = { cpuSelectionWoW64[it] = !cpuSelectionWoW64[it] },
                                 )
                             }
 
@@ -960,7 +1094,13 @@ class ContainerSettingsComposeDialog(
                         HorizontalSectionMenu(
                             labels = sections.map { it.first },
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                }
+                            },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -969,7 +1109,13 @@ class ContainerSettingsComposeDialog(
                         Sidebar(
                             sections = sections,
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Right)
+                                }
+                            },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )
                         Box(
@@ -1195,6 +1341,37 @@ internal fun DropdownSelector(
 }
 
 @Composable
+internal fun DriverSelectionCell(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    onOpenConfig: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        WinlatorFieldLabel(label)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WinlatorDropdown(
+                items = options,
+                selectedIndex = selectedIndex,
+                onSelect = onSelected,
+                modifier = Modifier.weight(1f),
+            )
+            WinlatorActionIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = null,
+                onClick = onOpenConfig,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun AndroidViewWrap(view: View) {
     AndroidView(
         factory = { view },
@@ -1211,8 +1388,10 @@ private fun WineConfigurationTab(
     backgroundTypeOptions: List<String>,
     backgroundTypePosition: Int,
     onBackgroundTypeChange: (Int) -> Unit,
-    colorPickerView: ColorPickerView,
-    imagePickerView: ImagePickerView,
+    backgroundColor: Int,
+    onBackgroundColorChange: (Int) -> Unit,
+    wallpaperId: String,
+    onWallpaperIdChange: (String) -> Unit,
     systemFontOptions: List<String>,
     systemFontPosition: Int,
     onSystemFontChange: (Int) -> Unit,
@@ -1258,9 +1437,17 @@ private fun WineConfigurationTab(
                     modifier = Modifier.weight(1f),
                 )
                 if (backgroundTypePosition == WineThemeManager.BackgroundType.COLOR.ordinal) {
-                    AndroidViewWrap(colorPickerView)
+                    WinlatorColorPicker(
+                        color = backgroundColor,
+                        onColorChange = onBackgroundColorChange,
+                        modifier = Modifier.width(96.dp),
+                    )
                 } else if (backgroundTypePosition == WineThemeManager.BackgroundType.IMAGE.ordinal) {
-                    AndroidViewWrap(imagePickerView)
+                    WallpaperPicker(
+                        selectedSource = wallpaperId,
+                        onSourceChange = onWallpaperIdChange,
+                        modifier = Modifier.width(96.dp),
+                    )
                 }
             }
 
@@ -1289,6 +1476,190 @@ private fun WineConfigurationTab(
                 selectedIndex = mouseWarpOverridePosition,
                 onSelected = onMouseWarpOverrideChange,
             )
+        }
+    }
+}
+
+private fun loadWallpaperBitmap(context: Context, source: String, userWallpaperFile: File): Bitmap? = when {
+    source == "user-wallpaper" && userWallpaperFile.isFile -> BitmapFactory.decodeFile(userWallpaperFile.path)
+    source.startsWith("wallpaper-") -> ImageUtils.getBitmapFromAsset(context, "wallpapers/$source/image.png")
+    else -> null
+}
+
+@Composable
+private fun WallpaperPicker(
+    selectedSource: String,
+    onSourceChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
+    val interactionSource = remember { MutableInteractionSource() }
+    val userWallpaperFile = remember { WineThemeManager.getUserWallpaperFile(context) }
+    val previewBitmap = remember(selectedSource, userWallpaperFile.path) {
+        loadWallpaperBitmap(context, selectedSource, userWallpaperFile)
+    }
+
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WinlatorDimens.ControlHeight)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .winlatorFocusRing(interactionSource, shape)
+                .clickable(interactionSource = interactionSource, indication = null) { expanded = true }
+                .controllerConfirm { expanded = true }
+                .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            val imageBitmap = previewBitmap?.asImageBitmap()
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.icon_image_picker),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "\u25BE",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val sources = buildList {
+                        add("wallpaper-1")
+                        add("wallpaper-2")
+                        add("wallpaper-3")
+                        if (userWallpaperFile.isFile) add("user-wallpaper")
+                    }
+                    sources.forEach { source ->
+                        key(source) {
+                            val itemBitmap = remember(source, userWallpaperFile.path) {
+                                loadWallpaperBitmap(context, source, userWallpaperFile)
+                            }
+                            val selected = source == selectedSource
+                            val itemShape = RoundedCornerShape(6.dp)
+                            val itemInteraction = remember { MutableInteractionSource() }
+                            val itemFocused = itemInteraction.collectIsFocusedAsState().value
+                            val highlighted = itemFocused || selected
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(itemShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        if (highlighted) 2.dp else 1.dp,
+                                        if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        itemShape,
+                                    )
+                                    .winlatorFocusRing(itemInteraction, itemShape)
+                                    .clickable(interactionSource = itemInteraction, indication = null) {
+                                        expanded = false
+                                        onSourceChange(source)
+                                    }
+                                    .controllerConfirm {
+                                        expanded = false
+                                        onSourceChange(source)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val itemImageBitmap = itemBitmap?.asImageBitmap()
+                                if (itemImageBitmap != null) {
+                                    Image(
+                                        bitmap = itemImageBitmap,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                if (source == "user-wallpaper") {
+                                    val removeInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(2.dp)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .winlatorFocusRing(removeInteraction, CircleShape)
+                                            .clickable(interactionSource = removeInteraction, indication = null) {
+                                                FileUtils.delete(userWallpaperFile)
+                                                expanded = false
+                                                onSourceChange(WineThemeManager.DEFAULT_WALLPAPER_ID)
+                                            }
+                                            .controllerConfirm {
+                                                FileUtils.delete(userWallpaperFile)
+                                                expanded = false
+                                                onSourceChange(WineThemeManager.DEFAULT_WALLPAPER_ID)
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    Modifier
+                        .padding(vertical = 8.dp)
+                        .fillMaxWidth()
+                        .height(WinlatorDimens.DividerThickness)
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+
+                WinlatorActionButton(
+                    text = context.getString(R.string.browse),
+                    onClick = {
+                        val baseActivity = context as? BaseActivity
+                        if (baseActivity != null) {
+                            val intent = Intent(Intent.ACTION_PICK).apply { type = "image/*" }
+                            baseActivity.setOpenFileCallback { uri ->
+                                val bitmap = ImageUtils.getBitmapFromUri(context, uri, 1280)
+                                if (bitmap != null) {
+                                    ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100)
+                                    onSourceChange("user-wallpaper")
+                                }
+                                expanded = false
+                            }
+                            baseActivity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -1453,12 +1824,84 @@ private fun RuntimeEnvComponentTile(
     }
 }
 
+private fun findKnownEnvVar(name: String): Array<String>? =
+    EnvVarsView.knownEnvVars.firstOrNull { it[0] == name }
+
+private fun normalizeEnvVarValue(name: String, value: String): String {
+    val known = findKnownEnvVar(name) ?: return value
+    return when (known.getOrNull(1)) {
+        "CHECKBOX" -> if (value == "1" || value == "true") known[3] else known[2]
+        "SELECT" -> {
+            val options = known.drop(2)
+            if (value in options) value else (options.firstOrNull() ?: value)
+        }
+        "SELECT_MULTIPLE" -> {
+            val options = known.drop(2)
+            val selected = value.split(",").filter { it.isNotEmpty() && it in options }.toSet()
+            options.filter { it in selected }.joinToString(",")
+        }
+        else -> value
+    }
+}
+
+class EnvVarEntry(val name: String, initialValue: String) {
+    var value by mutableStateOf(initialValue)
+}
+
+class EnvVarsState(initial: EnvVars) {
+    val entries = mutableStateListOf<EnvVarEntry>()
+
+    init {
+        initial.forEach { name -> entries.add(EnvVarEntry(name, normalizeEnvVarValue(name, initial.get(name)))) }
+    }
+
+    val isEmpty: Boolean get() = entries.isEmpty()
+
+    fun containsName(name: String): Boolean = entries.any { it.name == name }
+
+    fun add(name: String, value: String) {
+        if (containsName(name)) return
+        entries.add(EnvVarEntry(name, normalizeEnvVarValue(name, value)))
+    }
+
+    fun remove(name: String) {
+        entries.removeAll { it.name == name }
+    }
+
+    fun toEnvVars(): EnvVars {
+        val envVars = EnvVars()
+        for (entry in entries) {
+            val value = entry.value.trim().replace(" ", "")
+            if (value.isNotEmpty()) envVars.put(entry.name, value)
+        }
+        return envVars
+    }
+}
+
 @Composable
-internal fun EnvVarsTab(envVarsView: EnvVarsView) {
+internal fun EnvVarsTab(state: EnvVarsState) {
     val context = LocalContext.current
+    val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WinlatorCard {
-            AndroidViewWrap(envVarsView)
+            if (state.isEmpty) {
+                Text(
+                    context.getString(R.string.no_items_to_display),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.entries.forEach { entry ->
+                        key(entry.name) {
+                            EnvVarRow(entry, state)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.fillMaxWidth(),
@@ -1466,10 +1909,81 @@ internal fun EnvVarsTab(envVarsView: EnvVarsView) {
             ) {
                 WinlatorOutlinedButton(
                     text = context.getString(R.string.add),
-                    onClick = { AddEnvVarDialog(context, envVarsView).show() },
+                    onClick = { AddEnvVarDialog(view) { name, value -> state.add(name, value) }.show() },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EnvVarRow(entry: EnvVarEntry, state: EnvVarsState) {
+    val context = LocalContext.current
+    val known = findKnownEnvVar(entry.name)
+    val type = known?.getOrNull(1) ?: "TEXT"
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = entry.name,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier.width(100.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (type) {
+                "CHECKBOX" -> {
+                    val k = known!!
+                    val checked = entry.value == k[3]
+                    WinlatorSwitch(
+                        checked = checked,
+                        onCheckedChange = { checkedValue -> entry.value = if (checkedValue) k[3] else k[2] },
+                    )
+                }
+                "SELECT" -> {
+                    val options = known!!.drop(2)
+                    val selectedIndex = options.indexOf(entry.value).coerceAtLeast(0)
+                    WinlatorDropdown(
+                        items = options,
+                        selectedIndex = selectedIndex,
+                        onSelect = { entry.value = options[it] },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                "SELECT_MULTIPLE" -> {
+                    val options = known!!.drop(2)
+                    val selected = entry.value.split(",").filter { it.isNotEmpty() }.toSet()
+                    WinlatorMultiSelectDropdown(
+                        items = options,
+                        selectedItems = selected,
+                        onToggle = { item ->
+                            val newSelected = if (item in selected) selected - item else selected + item
+                            entry.value = options.filter { it in newSelected }.joinToString(",")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                else -> {
+                    WinlatorTextField(
+                        value = entry.value,
+                        onValueChange = { entry.value = it },
+                        keyboardOptions = if (type == "NUMBER") KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        WinlatorActionIconButton(
+            iconRes = R.drawable.icon_remove,
+            onClick = { state.remove(entry.name) },
+            contentDescription = context.getString(R.string.remove),
+        )
     }
 }
 
@@ -1506,8 +2020,10 @@ private fun DrivesTab(
                 )
             }
 
-            for (drive in drives) {
-                DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (drive in drives) {
+                    DriveRow(drive, driveLetters, containers, activity, onRemoveDrive)
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -1609,8 +2125,10 @@ private fun AdvancedTab(
     winVersionPosition: Int,
     onWinVersionChange: (Int) -> Unit,
     winVersionEnabled: Boolean,
-    cpuListView: CPUListView,
-    cpuListViewWoW64: CPUListView,
+    cpuSelection: List<Boolean>,
+    onCpuToggle: (Int) -> Unit,
+    cpuSelectionWoW64: List<Boolean>,
+    onCpuToggleWoW64: (Int) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -1642,11 +2160,77 @@ private fun AdvancedTab(
             )
 
             FieldLabel(context.getString(R.string.processor_affinity))
-            AndroidViewWrap(cpuListView)
+            CpuAffinitySelector(checked = cpuSelection, onToggle = onCpuToggle)
 
             FieldLabel(context.getString(R.string.processor_affinity_32_bit_apps))
-            AndroidViewWrap(cpuListViewWoW64)
+            CpuAffinitySelector(checked = cpuSelectionWoW64, onToggle = onCpuToggleWoW64)
         }
+    }
+}
+
+private fun parseCpuList(cpuList: String?, numProcessors: Int): List<Boolean> {
+    val checked = cpuList?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+    return (0 until numProcessors).map { it in checked }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CpuAffinitySelector(
+    checked: List<Boolean>,
+    onToggle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        checked.indices.forEach { index ->
+            CpuAffinityChip(
+                label = "CPU$index",
+                checked = checked[index],
+                onClick = { onToggle(index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CpuAffinityChip(
+    label: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                shape,
+            )
+            .winlatorFocusRing(interactionSource, shape)
+            .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+            .controllerConfirm { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (checked) MaterialTheme.colorScheme.primary else Color(0x1A000000)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -1657,6 +2241,8 @@ internal fun Sidebar(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val itemFocusRequesters = remember { sections.map { FocusRequester() } }
+    val inputModeManager = LocalInputModeManager.current
     Column(
         modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -1668,8 +2254,21 @@ internal fun Sidebar(
                 label = label,
                 icon = icon,
                 selected = selectedIndex == index,
+                focusRequester = itemFocusRequesters[index],
+                focusOnUp = itemFocusRequesters[(index - 1 + sections.size) % sections.size],
+                focusOnDown = itemFocusRequesters[(index + 1) % sections.size],
                 onClick = { onSelected(index) },
             )
+        }
+    }
+    LaunchedEffect(Unit) {
+        itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
+    }
+
+    val focusLeftRequest = SettingsPaneFocusBridge.focusLeftRequest.value
+    LaunchedEffect(focusLeftRequest) {
+        if (focusLeftRequest > 0) {
+            itemFocusRequesters[selectedIndex].requestFocusWhenReady(inputModeManager = inputModeManager)
         }
     }
 }
@@ -1679,17 +2278,30 @@ internal fun SidebarItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
+    focusOnUp: FocusRequester? = null,
+    focusOnDown: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
     val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(8.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable { onClick() }
+            .winlatorFocusRing(interactionSource, shape)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusProperties {
+                if (focusOnUp != null) up = focusOnUp
+                if (focusOnDown != null) down = focusOnDown
+            }
+            .clickable(interactionSource = interactionSource, indication = null) { onClick() }
+            .controllerConfirm { onClick() }
+            .controllerRight { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1711,6 +2323,8 @@ internal fun HorizontalSectionMenu(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
+    val itemFocusRequesters = remember { labels.map { FocusRequester() } }
+    val inputModeManager = LocalInputModeManager.current
     LazyRow(
         Modifier
             .fillMaxWidth()
@@ -1721,17 +2335,29 @@ internal fun HorizontalSectionMenu(
         items(labels.size) { index ->
             val selected = selectedIndex == index
             val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            val shape = RoundedCornerShape(8.dp)
+            val interactionSource = remember { MutableInteractionSource() }
             Text(
                 labels[index],
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(shape)
                     .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .clickable { onSelected(index) }
+                    .winlatorFocusRing(interactionSource, shape)
+                    .then(Modifier.focusRequester(itemFocusRequesters[index]))
+                    .focusProperties {
+                        left = itemFocusRequesters[(index - 1 + labels.size) % labels.size]
+                        right = itemFocusRequesters[(index + 1) % labels.size]
+                    }
+                    .clickable(interactionSource = interactionSource, indication = null) { onSelected(index) }
+                    .controllerConfirm { onSelected(index) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = contentColor,
             )
         }
+    }
+    LaunchedEffect(Unit) {
+        itemFocusRequesters.first().requestFocusWhenReady(inputModeManager = inputModeManager)
     }
 }

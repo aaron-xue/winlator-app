@@ -2,15 +2,16 @@ package com.winlator.contentdialog
 
 import android.app.Dialog
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,12 +43,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +69,14 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.winlator.core.MmkvPreferences
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.launch
 import com.winlator.R
 import com.winlator.SettingsFragment
 import com.winlator.ShortcutsFragment
 import com.winlator.box64.Box64PresetManager
 import com.winlator.container.Container
 import com.winlator.container.DXWrapperPicker
+import com.winlator.container.DXWrappers
 import com.winlator.container.GraphicsDriverPicker
 import com.winlator.container.GraphicsDrivers
 import com.winlator.container.Shortcut
@@ -76,6 +86,7 @@ import com.winlator.core.DropdownField
 import com.winlator.core.DropdownSelector
 import com.winlator.core.EnvVars
 import com.winlator.core.EnvVarsTab
+import com.winlator.core.EnvVarsState
 import com.winlator.core.FieldLabel
 import com.winlator.core.FileUtils
 import com.winlator.core.HorizontalSectionMenu
@@ -95,8 +106,14 @@ import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSwitch
 import com.winlator.ui.WinlatorTextField
+import com.winlator.ui.GamepadKeyHint
+import com.winlator.ui.SettingsPaneFocusBridge
+import com.winlator.ui.controllerBack
+import com.winlator.ui.controllerConfirm
+import com.winlator.ui.controllerY
 import com.winlator.ui.theme.WinlatorTheme
-import com.winlator.widget.EnvVarsView
+import com.winlator.ui.winlatorFocusRing
+
 import com.winlator.win32.MSLink
 import com.winlator.win32.PEParser
 import com.winlator.winhandler.GamepadHandler
@@ -208,20 +225,32 @@ class ShortcutSettingsDialog(
         // Graphics driver
         val oldGraphicsDriverConfig = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig)
         val selectedGraphicsDriver = shortcut.getExtra("graphicsDriver", shortcut.container.graphicsDriver)
-        val (graphicsDriverContainer, graphicsDriverPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = GraphicsDriverPicker(containerView, selectedGraphicsDriver, oldGraphicsDriverConfig)
-            containerView to picker
+        val vulkanDriverOptions = remember { GraphicsDrivers.getItems("Vulkan").toList() }
+        val openglDriverOptions = remember { GraphicsDrivers.getItems("OpenGL").toList() }
+        val graphicsDriverIdentifiers = remember { GraphicsDrivers.parseIdentifiers(selectedGraphicsDriver) }
+        val graphicsDriverConfigs = remember { GraphicsDrivers.parseConfigs(selectedGraphicsDriver, oldGraphicsDriverConfig) }
+        var vulkanDriverPosition by remember {
+            mutableStateOf(vulkanDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[0]) }.coerceAtLeast(0))
         }
+        var openglDriverPosition by remember {
+            mutableStateOf(openglDriverOptions.indexOfFirst { it == GraphicsDrivers.getName(graphicsDriverIdentifiers[1]) }.coerceAtLeast(0))
+        }
+        val vulkanDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[0].toString() } }
+        val openglDriverConfigAnchor = remember { View(context).apply { tag = graphicsDriverConfigs[1].toString() } }
 
         // DX wrapper
         val oldDXWrapperConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
         val selectedDXWrapper = shortcut.getExtra("dxwrapper", shortcut.container.dxWrapper)
-        val (dxWrapperContainer, dxWrapperPicker) = remember {
-            val containerView = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val picker = DXWrapperPicker(containerView, graphicsDriverPicker, selectedDXWrapper, oldDXWrapperConfig)
-            containerView to picker
+        val direct3DWrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.WINED3D), DXWrappers.getName(DXWrappers.DXVK)) }
+        val directX12WrapperOptions = remember { listOf(DXWrappers.getName(DXWrappers.VKD3D)) }
+        val parsedDXWrapper = remember { DXWrappers.parseIdentifier(selectedDXWrapper) }
+        val dxWrapperConfigs = remember { DXWrappers.parseConfigs(selectedDXWrapper, oldDXWrapperConfig) }
+        var direct3DWrapperPosition by remember {
+            mutableStateOf(direct3DWrapperOptions.indexOfFirst { it == DXWrappers.getName(parsedDXWrapper) }.coerceAtLeast(0))
         }
+        var directX12WrapperPosition by remember { mutableStateOf(0) }
+        val direct3DWrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[0].toString() } }
+        val directX12WrapperConfigAnchor = remember { View(context).apply { tag = dxWrapperConfigs[1].toString() } }
 
         // Audio driver
         val audioDriverIdentifier = shortcut.getExtra("audioDriver", shortcut.container.audioDriver)
@@ -278,7 +307,7 @@ class ShortcutSettingsDialog(
         var fpsLimitPosition by remember {
             mutableStateOf(
                 fpsLimitValues.indexOf(
-                    shortcut.getExtra("fpsLimit", shortcut.container.getExtra("fpsLimit", "30"))
+                    shortcut.getExtra("fpsLimit", shortcut.container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT))
                 ).coerceAtLeast(0)
             )
         }
@@ -319,13 +348,13 @@ class ShortcutSettingsDialog(
         }
 
         // Env vars
-        val envVarsView = remember {
-            EnvVarsView(context).apply {
-                setEnvVars(EnvVars(shortcut.getExtra("envVars")))
-            }
+        val envVarsState = remember {
+            EnvVarsState(EnvVars(shortcut.getExtra("envVars")))
         }
 
         var selectedSection by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val firstContentFocus = remember { FocusRequester() }
 
         fun getScreenSize(): String {
             val value = screenSizeOptions[screenSizePosition]
@@ -353,10 +382,13 @@ class ShortcutSettingsDialog(
 
         fun onConfirm() {
             val enteredName = name.trim()
-            val graphicsDriver = graphicsDriverPicker.graphicsDriver
-            val dxWrapper = dxWrapperPicker.getDXWrapper()
-            val dxWrapperConfig = dxWrapperPicker.getDXWrapperConfig()
-            val graphicsDriverConfig = graphicsDriverPicker.graphicsDriverConfig
+            val graphicsDriver = listOf(
+                StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]),
+                StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]),
+            ).joinToString(",")
+            val dxWrapper = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+            val dxWrapperConfig = "${direct3DWrapperConfigAnchor.tag}|${directX12WrapperConfigAnchor.tag}"
+            val graphicsDriverConfig = "${vulkanDriverConfigAnchor.tag}|${openglDriverConfigAnchor.tag}"
             val audioDriverConfig = audioDriverConfigAnchor.tag.toString()
             val audioDriver = StringUtils.parseIdentifier(audioDriverOptions[audioDriverPosition])
             val screenSize = getScreenSize()
@@ -375,7 +407,7 @@ class ShortcutSettingsDialog(
             val frameGenerationMultiplier = frameGenMultiplierOptions[frameGenerationMultiplierPosition].toString()
             val frameGenerationFlowScale = frameGenFlowScaleOptions[frameGenerationFlowScalePosition].toString()
             val fpsLimit = fpsLimitValues[fpsLimitPosition]
-            shortcut.putExtra("fpsLimit", if (fpsLimit != shortcut.container.getExtra("fpsLimit", "30")) fpsLimit else null)
+            shortcut.putExtra("fpsLimit", if (fpsLimit != shortcut.container.getExtra("fpsLimit", Container.DEFAULT_FPS_LIMIT)) fpsLimit else null)
             shortcut.putExtra("frameGeneration", if (frameGeneration != shortcut.container.getExtra("frameGeneration", Container.DEFAULT_FRAME_GENERATION)) frameGeneration else null)
             shortcut.putExtra("frameGenerationMultiplier", if (frameGenerationMultiplier != shortcut.container.getExtra("frameGenerationMultiplier", Container.DEFAULT_FRAME_GENERATION_MULTIPLIER)) frameGenerationMultiplier else null)
             shortcut.putExtra("frameGenerationFlowScale", if (frameGenerationFlowScale != shortcut.container.getExtra("frameGenerationFlowScale", Container.DEFAULT_FRAME_GENERATION_FLOW_SCALE)) frameGenerationFlowScale else null)
@@ -383,7 +415,7 @@ class ShortcutSettingsDialog(
             val winComponentsStr = getWinComponents()
             shortcut.putExtra("wincomponents", if (winComponentsStr != shortcut.container.winComponents) winComponentsStr else null)
 
-            val envVars = envVarsView.envVars
+            val envVars = envVarsState.toEnvVars().toString()
             shortcut.putExtra("envVars", if (envVars.isNotEmpty()) envVars else null)
 
             val box64Preset = box64Presets[box64PresetPosition].id
@@ -402,7 +434,7 @@ class ShortcutSettingsDialog(
             if (shortcut.name != enteredName && enteredName.isNotEmpty()) renameShortcut(enteredName)
 
             val requireRestart = graphicsDriver == GraphicsDrivers.VORTEK && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig)
-            if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
+            if (requireRestart) ComposeConfirmDialog.show(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app) { AppUtils.restartApplication(context) }
 
             onClose()
         }
@@ -411,6 +443,8 @@ class ShortcutSettingsDialog(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .controllerBack(onBack = onClose)
+                .controllerY { onConfirm() }
         ) {
             Column(
                 Modifier
@@ -439,14 +473,20 @@ class ShortcutSettingsDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    WinlatorFilledButton(
-                        text = context.getString(R.string.ok),
-                        onClick = { onConfirm() },
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(end = 8.dp),
-                    )
+                    ) {
+                        GamepadKeyHint("Y", modifier = Modifier.padding(end = 6.dp))
+                        WinlatorFilledButton(
+                            text = context.getString(R.string.ok),
+                            onClick = { onConfirm() },
+                        )
+                    }
                 }
 
                 val compact = LocalConfiguration.current.screenWidthDp < 600
+                val focusManager = LocalFocusManager.current
                 val sections = listOf(
                     context.getString(R.string.general) to Icons.Outlined.Tune,
                     context.getString(R.string.win_components) to Icons.Outlined.Extension,
@@ -455,8 +495,29 @@ class ShortcutSettingsDialog(
                 )
 
                 val sectionContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    val focusManager = LocalFocusManager.current
                     Box(
                         contentModifier
+                            .onKeyEvent { event ->
+                                val keyEvent = event.nativeKeyEvent
+                                if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                                    when (keyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                            if (!focusManager.moveFocus(FocusDirection.Left)) {
+                                                SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            }
+                                            true
+                                        }
+                                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                                            SettingsPaneFocusBridge.focusLeftRequest.value++
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                } else {
+                                    false
+                                }
+                            }
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
@@ -473,7 +534,7 @@ class ShortcutSettingsDialog(
                                             WinlatorTextField(
                                                 value = name,
                                                 onValueChange = { name = it },
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(1f).focusRequester(firstContentFocus),
                                             )
                                             Box {
                                                 var nameMenuExpanded by remember { mutableStateOf(false) }
@@ -492,6 +553,10 @@ class ShortcutSettingsDialog(
                                                             DropdownMenuItem(
                                                                 text = { Text(option) },
                                                                 onClick = {
+                                                                    name = option
+                                                                    nameMenuExpanded = false
+                                                                },
+                                                                modifier = Modifier.controllerConfirm {
                                                                     name = option
                                                                     nameMenuExpanded = false
                                                                 },
@@ -534,7 +599,28 @@ class ShortcutSettingsDialog(
                                         }
 
                                         FieldLabel(context.getString(R.string.graphics_driver))
-                                        AndroidViewWrap(graphicsDriverContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Vulkan",
+                                                options = vulkanDriverOptions,
+                                                selectedIndex = vulkanDriverPosition,
+                                                onSelected = { vulkanDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), vulkanDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "OpenGL",
+                                                options = openglDriverOptions,
+                                                selectedIndex = openglDriverPosition,
+                                                onSelected = { openglDriverPosition = it },
+                                                onOpenConfig = { GraphicsDriverPicker.showGraphicsDriverConfigDialog(StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]), openglDriverConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         Row(
                                             Modifier.fillMaxWidth(),
@@ -547,7 +633,33 @@ class ShortcutSettingsDialog(
                                                 onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
                                             )
                                         }
-                                        AndroidViewWrap(dxWrapperContainer)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DriverSelectionCell(
+                                                label = "Direct3D",
+                                                options = direct3DWrapperOptions,
+                                                selectedIndex = direct3DWrapperPosition,
+                                                onSelected = { index ->
+                                                    val newId = DXWrappers.parseIdentifier(direct3DWrapperOptions[index])
+                                                    val oldId = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+                                                    if (newId != oldId) direct3DWrapperConfigAnchor.tag = ""
+                                                    direct3DWrapperPosition = index
+                                                },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), direct3DWrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            DriverSelectionCell(
+                                                label = "DirectX 12",
+                                                options = directX12WrapperOptions,
+                                                selectedIndex = directX12WrapperPosition,
+                                                onSelected = { directX12WrapperPosition = it },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(directX12WrapperOptions[directX12WrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), directX12WrapperConfigAnchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
 
                                         FieldLabel(context.getString(R.string.audio_driver))
                                         Row(
@@ -578,6 +690,7 @@ class ShortcutSettingsDialog(
                                             onSelected = { fpsLimitPosition = it },
                                         )
 
+                                        val frameGenRowInteractionSource = remember { MutableInteractionSource() }
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
@@ -585,7 +698,9 @@ class ShortcutSettingsDialog(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surface)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                                .clickable { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .winlatorFocusRing(frameGenRowInteractionSource, RoundedCornerShape(8.dp))
+                                                .clickable(interactionSource = frameGenRowInteractionSource, indication = null) { frameGenerationEnabled = !frameGenerationEnabled }
+                                                .controllerConfirm { frameGenerationEnabled = !frameGenerationEnabled }
                                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -623,7 +738,7 @@ class ShortcutSettingsDialog(
                                     }
                                 }
                                 1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
-                                2 -> EnvVarsTab(envVarsView)
+                                2 -> EnvVarsTab(envVarsState)
                                 3 -> {
                                     WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.box64))
@@ -685,6 +800,12 @@ class ShortcutSettingsDialog(
                                                                 }
                                                                 extraArgsMenuExpanded = false
                                                             },
+                                                            modifier = Modifier.controllerConfirm {
+                                                                if (!execArgs.contains(value)) {
+                                                                    execArgs = if (execArgs.isNotEmpty()) "$execArgs $value" else value
+                                                                }
+                                                                extraArgsMenuExpanded = false
+                                                            },
                                                         )
                                                     }
                                                 }
@@ -710,7 +831,13 @@ class ShortcutSettingsDialog(
                         HorizontalSectionMenu(
                             labels = sections.map { it.first },
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                }
+                            },
                         )
                         sectionContent(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -719,7 +846,13 @@ class ShortcutSettingsDialog(
                         Sidebar(
                             sections = sections,
                             selectedIndex = selectedSection,
-                            onSelected = { selectedSection = it },
+                            onSelected = {
+                                selectedSection = it
+                                scope.launch {
+                                    withFrameNanos { }
+                                    focusManager.moveFocus(FocusDirection.Right)
+                                }
+                            },
                             modifier = Modifier.width(220.dp).fillMaxHeight(),
                         )
                         Box(
@@ -795,5 +928,36 @@ class ShortcutSettingsDialog(
             }
         }
         return options
+    }
+}
+
+@Composable
+internal fun DriverSelectionCell(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    onOpenConfig: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        FieldLabel(label)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DropdownSelector(
+                options = options,
+                selectedIndex = selectedIndex,
+                onSelected = onSelected,
+                modifier = Modifier.weight(1f),
+            )
+            WinlatorActionIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = null,
+                onClick = onOpenConfig,
+            )
+        }
     }
 }
