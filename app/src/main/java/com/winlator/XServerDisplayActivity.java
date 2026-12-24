@@ -1071,6 +1071,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setMoveCursorToTouchpoint(!moveCursorToTouchpoint.isEmpty()
             ? moveCursorToTouchpoint.equals("1")
             : preferences.getBoolean("move_cursor_to_touchpoint", false));
+        touchpadView.setSimTouchScreen(shortcut != null && shortcut.getExtra("simTouchScreen", "0").equals("1"));
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
         });
