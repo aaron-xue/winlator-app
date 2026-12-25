@@ -17,7 +17,6 @@ import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
 import com.winlator.widget.LogView;
-import com.winlator.winhandler.FakeInputWriter;
 import com.winlator.xconnector.UnixSocketConfig;
 import com.winlator.xenvironment.EnvironmentComponent;
 import com.winlator.xenvironment.RootFS;
@@ -116,8 +115,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();
 
-        setupFakeInput(rootFS, envVars);
-
         String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
 
         return ProcessHelper.exec(command, envVars, rootDir, (status) -> {
@@ -144,26 +141,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         Context context = environment.getContext();
         RootFS rootFS = environment.getRootFS();
         FileUtils.copy(context, "box64/default.box64rc", new File(rootFS.getRootDir(), "/etc/config.box64rc"));
-    }
-
-    private void setupFakeInput(RootFS rootFS, EnvVars envVars) {
-        // libfakeinput.so must be a glibc aarch64 shared object: it is LD_PRELOAD'd
-        // into box64, which runs under glibc (ld-linux-aarch64.so.1). It ships
-        // inside the rootfs next to box64 and must NOT be replaced by the NDK/bionic
-        // copy from the APK's nativeLibraryDir (the glibc loader would reject it).
-        File dstLib = new File(rootFS.getLibDir(), "libfakeinput.so");
-        if (dstLib.isFile()) FileUtils.chmod(dstLib, 0755);
-
-        File fakeInputDir = new File(rootFS.getRootDir(), "/dev/input");
-        if (!fakeInputDir.isDirectory()) fakeInputDir.mkdirs();
-
-        String ringEnv = FakeInputWriter.getRingEnv(fakeInputDir);
-
-        envVars.put("FAKE_EVDEV_DIR", fakeInputDir.getPath());
-        envVars.put("FAKE_EVDEV_MEMFD_PATHS", ringEnv);
-        envVars.put("FAKE_EVDEV_VIBRATION", "1");
-        envVars.put("FAKE_EVDEV_LOG", "1");
-        envVars.put("LD_PRELOAD", dstLib.getPath());
     }
 
     private void addBox64EnvVars(EnvVars envVars) {
@@ -195,9 +172,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                         FileUtils.clear(traceDir);
 
                         envVars.put("BOX64_TRACE_FILE", traceDir+"/box64-%pid.txt");
-                        // libfakeinput 的日志走 FAKE_EVDEV_LOG_FILE（追加写），与 box64 trace 同目录，
-                        // 便于随 trace.zip 一起收集，确认宿主侧 glibc loader 是否真正加载了 shim。
-                        envVars.put("FAKE_EVDEV_LOG_FILE", traceDir+"/fakeinput-%pid.txt");
                     }
                 }
             }

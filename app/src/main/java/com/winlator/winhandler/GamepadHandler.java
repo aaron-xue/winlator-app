@@ -3,11 +3,8 @@ package com.winlator.winhandler;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.input.InputManager;
-import android.net.LocalServerSocket;
-import android.net.LocalSocket;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
@@ -26,14 +23,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class GamepadHandler {
@@ -50,11 +44,6 @@ public class GamepadHandler {
     private GamepadPlayerConfig[] gamepadPlayerConfigs;
     private short[] gamepadModelIds;
     private final AtomicBoolean sendingState = new AtomicBoolean();
-    private FakeInputWriter[] fakeInputWriters;
-    private String fakeInputBasePath;
-    private LocalServerSocket vibrationServer;
-    private ExecutorService vibrationExecutor;
-    private volatile boolean vibrationRunning;
 
     private final InputManager.InputDeviceListener inputDeviceListener = new InputManager.InputDeviceListener() {
         @Override
@@ -107,11 +96,9 @@ public class GamepadHandler {
     public void stop() {
         InputManager inputManager = (InputManager)winHandler.activity.getSystemService(Context.INPUT_SERVICE);
         if (inputManager != null) inputManager.unregisterInputDeviceListener(inputDeviceListener);
-        closeFakeInputWriter();
     }
 
     private void onInputDevicesChanged() {
-        updateGamepadSlots();
         winHandler.handleGamepadHotplug();
     }
 
@@ -288,23 +275,10 @@ public class GamepadHandler {
     }
 
     public void sendGamepadState(final GamepadSlot gamepadSlot) {
+        if (!winHandler.initReceived || gamepadClients.isEmpty() || sendingState.get()) return;
         final byte slot = (byte)ArrayUtils.indexOf(gamepadSlots, gamepadSlot);
         if (slot == ArrayUtils.INDEX_NOT_FOUND) return;
         final GamepadState state = gamepadSlot.getGamepadState();
-
-        FakeInputWriter writer = fakeInputWriters != null ? fakeInputWriters[slot] : null;
-        if (writer != null) {
-            try {
-                writer.writeGamepadState(state);
-            }
-            catch (IOException e) {
-                Log.e("GamepadHandler", "FakeInput write failed for slot " + slot, e);
-            }
-            return;
-        }
-
-        // Legacy UDP path, kept as a fallback until the wine SDL2 backend ships.
-        if (!winHandler.initReceived || gamepadClients.isEmpty() || sendingState.get()) return;
         final ByteBuffer buffer = winHandler.sendData;
         sendingState.set(true);
 
@@ -384,87 +358,6 @@ public class GamepadHandler {
 
     public void setDInputMapperType(byte dinputMapperType) {
         this.dinputMapperType = dinputMapperType;
-    }
-
-    public void setFakeInputPath(String fakeInputPath) {
-        if (fakeInputPath == null || fakeInputPath.isEmpty()) return;
-        this.fakeInputBasePath = fakeInputPath;
-        if (fakeInputWriters == null) fakeInputWriters = new FakeInputWriter[GAMEPAD_MAX_COUNT];
-        for (byte i = 0; i < GAMEPAD_MAX_COUNT; i++) {
-            fakeInputWriters[i] = new FakeInputWriter(fakeInputPath, i);
-        }
-        updateGamepadSlots();
-        startVibrationListener();
-        Log.d("GamepadHandler", "FakeInputWriter base path set: " + fakeInputPath);
-    }
-
-    public void startVibrationListener() {
-        if (vibrationRunning) return;
-        vibrationRunning = true;
-
-        vibrationExecutor = Executors.newSingleThreadExecutor();
-        vibrationExecutor.execute(() -> {
-            try {
-                vibrationServer = new LocalServerSocket("winlator_vibration");
-                Log.d("GamepadHandler", "Vibration listener started on abstract socket: winlator_vibration");
-
-                while (vibrationRunning) {
-                    LocalSocket client = vibrationServer.accept();
-                    try {
-                        java.io.InputStream is = client.getInputStream();
-                        byte[] buffer = new byte[8];
-                        int read = is.read(buffer);
-                        if (read == 8) {
-                            int strong = (buffer[0] & 255) | ((buffer[1] & 255) << 8);
-                            int weak = (buffer[2] & 255) | ((buffer[3] & 255) << 8);
-                            int durationMs = (buffer[4] & 255) | ((buffer[5] & 255) << 8);
-                            int slot = (buffer[6] & 255) | ((buffer[7] & 255) << 8);
-                            triggerVibration(strong, weak, durationMs, slot);
-                        }
-                        client.close();
-                    }
-                    catch (IOException e) {
-                        if (vibrationRunning) Log.e("GamepadHandler", "Vibration client error: " + e.getMessage());
-                    }
-                }
-            }
-            catch (IOException e) {
-                if (vibrationRunning) Log.e("GamepadHandler", "Vibration listener error: " + e.getMessage());
-            }
-        });
-    }
-
-    private void triggerVibration(int strong, int weak, int durationMs, int slot) {
-        if (slot < 0 || slot >= GAMEPAD_MAX_COUNT) return;
-        GamepadSlot gamepadSlot = gamepadSlots[slot];
-        if (gamepadSlot == null) return;
-        gamepadSlot.getGamepadVibration().vibrate(strong, weak, durationMs);
-    }
-
-    private void stopVibrationListener() {
-        vibrationRunning = false;
-        if (vibrationServer != null) {
-            try { vibrationServer.close(); }
-            catch (IOException ignored) {}
-            vibrationServer = null;
-        }
-        if (vibrationExecutor != null) {
-            vibrationExecutor.shutdownNow();
-            vibrationExecutor = null;
-        }
-    }
-
-    public void closeFakeInputWriter() {
-        if (fakeInputWriters != null) {
-            for (byte i = 0; i < GAMEPAD_MAX_COUNT; i++) {
-                if (fakeInputWriters[i] != null) {
-                    fakeInputWriters[i].destroy();
-                    fakeInputWriters[i] = null;
-                }
-            }
-        }
-        FakeInputWriter.releaseAllRingSlots();
-        stopVibrationListener();
     }
 
     public static ArrayList<GamepadModel> loadGamepadModels(Context context) {

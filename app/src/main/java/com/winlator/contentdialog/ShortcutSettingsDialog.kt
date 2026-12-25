@@ -270,8 +270,8 @@ class ShortcutSettingsDialog(
         }
 
         // Controls profile
-        val controlsProfiles = remember { inputControlsManager.getProfiles(true) }
-        val controlsProfileOptions = remember {
+        val controlsProfiles = inputControlsManager.getProfiles(true)
+        val controlsProfileOptions = run {
             val values = ArrayList<String>()
             values.add(context.getString(R.string.none))
             for (profile in controlsProfiles) values.add(profile.getName())

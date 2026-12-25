@@ -18,6 +18,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
@@ -67,6 +68,7 @@ import com.winlator.core.WineRegistryEditor;
 import com.winlator.core.WineStartMenuCreator;
 import com.winlator.core.WineThemeManager;
 import com.winlator.core.WineUtils;
+import com.winlator.deck.DeckControlsHost;
 import com.winlator.inputcontrols.ControlsProfile;
 import com.winlator.inputcontrols.ExternalController;
 import com.winlator.inputcontrols.InputControlsManager;
@@ -124,6 +126,7 @@ import java.util.concurrent.Executors;
 public class XServerDisplayActivity extends AppCompatActivity {
     private XServerSurfaceView xServerView;
     private InputControlsView inputControlsView;
+    private DeckControlsHost deckControls;
     private TouchpadView touchpadView;
     private XEnvironment environment;
     private DrawerLayout drawerLayout;
@@ -251,7 +254,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
                 @Override
                 public void onProfileSelected(int index) {
-                    if (index > 0) showInputControls(inputControlsManager.getProfiles().get(index - 1));
+                    if (index > 0) showInputControls(inputControlsManager.getProfiles(true).get(index - 1));
                     else hideInputControls();
                 }
 
@@ -1034,7 +1037,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(this::startInstallStatusTimer);
         }
 
-        winHandler.gamepadHandler.setFakeInputPath(rootPath+"/dev/input");
         winHandler.start();
         envVars.clear();
         graphicsDriver = null;
@@ -1092,6 +1094,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         frameRating.setGpuName(lastGpuName);
         frameRating.setVisibility(effectiveShowFPS ? View.VISIBLE : View.GONE);
         rootView.addView(frameRating);
+
+        deckControls = new DeckControlsHost(this, xServer, new File(rootFS.getRootDir(), "dev/input"));
+        deckControls.setTouchMissTarget(touchpadView);
+        deckControls.getView().setVisibility(View.GONE);
+        rootView.addView(deckControls.getView(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (shortcut != null) {
             String controlsProfile = shortcut.getExtra("controlsProfile");
@@ -1295,16 +1302,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         intent.putExtra("selected_profile_id", selectedProfileId);
         editInputControlsCallback = () -> {
             hideInputControls();
-            inputControlsManager.loadProfiles(true);
+            inputControlsManager.loadProfiles();
             if (drawerRevealController != null) drawerRevealController.notifyInputControlsChanged();
         };
         startActivityForResult(intent, MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE);
     }
 
     private void showInputControls(ControlsProfile profile) {
-        inputControlsView.setVisibility(View.VISIBLE);
-        inputControlsView.requestFocus();
         inputControlsView.setProfile(profile);
+        deckControls.showProfile(profile);
 
         touchpadView.setSensitivity(profile.getCursorSpeed() * globalCursorSpeed);
         touchpadView.setPointerButtonRightEnabled(false);
@@ -1312,14 +1318,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setEnabled(!profile.isDisableMouseInput());
         updateCursorVisibility();
 
-        inputControlsView.invalidate();
         winHandler.handleGamepadHotplug();
     }
 
     private void hideInputControls() {
         inputControlsView.setShowTouchscreenControls(true);
-        inputControlsView.setVisibility(View.GONE);
         inputControlsView.setProfile(null);
+        deckControls.hide();
 
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setPointerButtonLeftEnabled(true);
@@ -1328,7 +1333,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setEnabled(true);
         updateCursorVisibility();
 
-        inputControlsView.invalidate();
         winHandler.handleGamepadHotplug();
     }
 

@@ -46,8 +46,11 @@ public class InputControlsManager {
     }
 
     public ArrayList<ControlsProfile> getProfiles(boolean ignoreTemplates) {
-        if (!profilesLoaded) loadProfiles(ignoreTemplates);
-        return profiles;
+        if (!profilesLoaded) loadProfiles();
+        if (!ignoreTemplates) return profiles;
+        ArrayList<ControlsProfile> filtered = new ArrayList<>();
+        for (ControlsProfile profile : profiles) if (!profile.isTemplate()) filtered.add(profile);
+        return filtered;
     }
 
     private void copyAssetProfilesIfNeeded() {
@@ -91,7 +94,7 @@ public class InputControlsManager {
         catch (IOException e) {}
     }
 
-    public void loadProfiles(boolean ignoreTemplates) {
+    public void loadProfiles() {
         File profilesDir = InputControlsManager.getProfilesDir(context);
         copyAssetProfilesIfNeeded();
 
@@ -100,7 +103,8 @@ public class InputControlsManager {
         if (files != null) {
             for (File file : files) {
                 ControlsProfile profile = loadProfile(context, file);
-                if (!(ignoreTemplates && profile.isTemplate())) profiles.add(profile);
+                if (profile == null) continue;
+                profiles.add(profile);
                 maxProfileId = Math.max(maxProfileId, profile.id);
             }
         }
@@ -115,6 +119,7 @@ public class InputControlsManager {
         profile.setName(name);
         profile.save();
         profiles.add(profile);
+        profilesLoaded = false;
         return profile;
     }
 
@@ -146,12 +151,14 @@ public class InputControlsManager {
 
         ControlsProfile profile = loadProfile(context, newFile);
         profiles.add(profile);
+        profilesLoaded = false;
         return profile;
     }
 
     public void removeProfile(ControlsProfile profile) {
         File file = ControlsProfile.getProfileFile(context, profile.id);
         if (file.isFile() && file.delete()) profiles.remove(profile);
+        profilesLoaded = false;
     }
 
     public ControlsProfile importProfile(JSONObject data) {
@@ -176,6 +183,7 @@ public class InputControlsManager {
                 profiles.set(foundIndex, newProfile);
             }
             else profiles.add(newProfile);
+            profilesLoaded = false;
             return newProfile;
         }
         catch (JSONException e) {
@@ -207,6 +215,7 @@ public class InputControlsManager {
             float cursorSpeed = Float.NaN;
             boolean disableMouseInput = false;
             boolean hideMouseCursor = false;
+            boolean template = false;
 
             reader.beginObject();
             while (reader.hasNext()) {
@@ -227,6 +236,9 @@ public class InputControlsManager {
                 else if (name.equals("hideMouseCursor")) {
                     hideMouseCursor = reader.nextBoolean();
                 }
+                else if (name.equals("template")) {
+                    template = reader.nextBoolean();
+                }
                 else {
                     reader.skipValue();
                 }
@@ -237,6 +249,7 @@ public class InputControlsManager {
             profile.setCursorSpeed(cursorSpeed);
             profile.setDisableMouseInput(disableMouseInput);
             profile.setHideMouseCursor(hideMouseCursor);
+            profile.setTemplate(template);
             return profile;
         }
         catch (IOException e) {

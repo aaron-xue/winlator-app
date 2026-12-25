@@ -15,7 +15,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot {
     public final int id;
@@ -29,6 +28,8 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
     private boolean elementsLoaded = false;
     private boolean controllersLoaded = false;
     private boolean virtualGamepad = false;
+    private boolean virtualGamepadDetected = false;
+    private boolean template = false;
     private final Context context;
     private GamepadState gamepadState;
     private GamepadVibration gamepadVibration;
@@ -86,7 +87,39 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
     }
 
     public boolean isVirtualGamepad() {
+        if (!virtualGamepadDetected) {
+            virtualGamepadDetected = true;
+            virtualGamepad = detectVirtualGamepad();
+        }
         return virtualGamepad;
+    }
+
+    private boolean detectVirtualGamepad() {
+        File file = getProfileFile(context, id);
+        if (!file.isFile()) return false;
+
+        try {
+            JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
+            JSONArray elementsJSONArray = profileJSONObject.getJSONArray("elements");
+            for (int i = 0; i < elementsJSONArray.length(); i++) {
+                JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
+
+                boolean hasGamepadBinding = true;
+                JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
+                for (int j = 0; j < bindingsJSONArray.length(); j++) {
+                    if (!Binding.fromString(bindingsJSONArray.getString(j)).isGamepad()) {
+                        hasGamepadBinding = false;
+                        break;
+                    }
+                }
+
+                if (hasGamepadBinding) return true;
+            }
+        }
+        catch (JSONException e) {
+            e.printStackTrace();
+        }
+        return false;
     }
 
     @Override
@@ -150,6 +183,7 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
             data.put("cursorSpeed", Float.valueOf(cursorSpeed));
             if (disableMouseInput) data.put("disableMouseInput", disableMouseInput);
             if (hideMouseCursor) data.put("hideMouseCursor", true);
+            if (template) data.put("template", true);
 
             JSONArray elementsJSONArray = new JSONArray();
             if (!elementsLoaded && file.isFile()) {
@@ -196,7 +230,11 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
     }
 
     public boolean isTemplate() {
-        return name.toLowerCase(Locale.ENGLISH).contains("template");
+        return template;
+    }
+
+    public void setTemplate(boolean template) {
+        this.template = template;
     }
 
     public ArrayList<ExternalController> loadControllers() {
@@ -239,6 +277,7 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
         elements.clear();
         elementsLoaded = false;
         virtualGamepad = false;
+        virtualGamepadDetected = true;
 
         File file = getProfileFile(context, id);
         if (!file.isFile()) return;
