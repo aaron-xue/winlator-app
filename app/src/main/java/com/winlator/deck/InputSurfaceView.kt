@@ -211,6 +211,17 @@ class InputSurfaceView(
         }
     }
 
+    /** Rebuilds the rendered controls with the active theme palette so color changes apply immediately. */
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+        InputSurfaceView.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
+        elementSources.forEach { it.close() }
+        elementSources.clear()
+        owners.clear()
+        partners.clear()
+        content.removeAllViews()
+        renderCustom(pad)
+    }
+
     private fun styleElement(view: View) {
         val element = view.tag as InputSurfaceElement
         val kit = artwork
@@ -1184,16 +1195,29 @@ class InputSurfaceView(
 
         private const val CORNER = 20f
         private const val CORNER_PILL = 22f
-        private val ACCENT = Color.rgb(0x1A, 0x9F, 0xFF)
-        private val ACCENT_WASH = Color.argb(0x2E, 0x1A, 0x9F, 0xFF)
-        private val ACCENT_GLOW = Color.argb(0x66, 0x1A, 0x9F, 0xFF)
-        private val ON_ACCENT = Color.rgb(0x03, 0x11, 0x1F)
-        internal val SURFACE = Color.rgb(0x0A, 0x0B, 0x0D)
-        internal val LINE = Color.rgb(0x26, 0x29, 0x2E)
-        private val GUIDE = Color.rgb(0x16, 0x18, 0x1B)
-        internal val TEXT = Color.rgb(0xF2, 0xF4, 0xF7)
-        private val TEXT_DIM = Color.rgb(0x7A, 0x80, 0x8A)
-        private val KNOB = Color.rgb(0x2A, 0x2D, 0x33)
+        private var ACCENT = Color.rgb(0x1A, 0x9F, 0xFF)
+        private var ACCENT_WASH = Color.argb(0x2E, 0x1A, 0x9F, 0xFF)
+        private var ACCENT_GLOW = Color.argb(0x66, 0x1A, 0x9F, 0xFF)
+        private var ON_ACCENT = Color.rgb(0x03, 0x11, 0x1F)
+        internal var SURFACE = Color.rgb(0x0A, 0x0B, 0x0D)
+        internal var LINE = Color.rgb(0x26, 0x29, 0x2E)
+        private var GUIDE = Color.rgb(0x16, 0x18, 0x1B)
+        internal var TEXT = Color.rgb(0xF2, 0xF4, 0xF7)
+        private var TEXT_DIM = Color.rgb(0x7A, 0x80, 0x8A)
+        private var KNOB = Color.rgb(0x2A, 0x2D, 0x33)
+
+        fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+            ACCENT = accent
+            ACCENT_WASH = (accent and 0x00FFFFFF) or (0x2E shl 24)
+            ACCENT_GLOW = (accent and 0x00FFFFFF) or (0x66 shl 24)
+            ON_ACCENT = onAccent
+            SURFACE = surface
+            LINE = line
+            TEXT = text
+            TEXT_DIM = onSurfaceVariant
+            GUIDE = surfaceVariant
+            KNOB = line2
+        }
 
         private fun classic(element: InputSurfaceElement) = (element.buttonShape == InputButtonShape.CIRCLE || element.buttonShape == InputButtonShape.PILL) &&
             (element.kind == InputElementKind.STICK || element.id == "legacy:${element.control.id}" || element.id == "builtin:keyboard")

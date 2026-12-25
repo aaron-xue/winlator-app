@@ -687,4 +687,23 @@
     <string name="flow_landscape">Landscape</string>
     <string name="flow_landscape_separate">Landscape keeps its own positions.</string>
     <string name="flow_portrait_separate">Portrait keeps its own positions.</string>
+
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_graphite_detail">Graphite surfaces, with the logo\'s own orb blue for everything selected, focused or pressed.</string>
+    <string name="theme_paper">Paper on black</string>
+    <string name="theme_paper_detail">White is the primary, the icon\'s blue is the signal for rules, rings and dots.</string>
+    <string name="theme_icon_blue">Icon blue</string>
+    <string name="theme_icon_blue_detail">Black ground, white type, the blue for everything selected, focused or pressed.</string>
+    <string name="theme_electric">Electric navy</string>
+    <string name="theme_electric_detail">The blue brighter, on surfaces that lean navy instead of grey.</string>
+    <string name="theme_inner_gamer">Inner Gamer</string>
+    <string name="theme_inner_gamer_detail">Colors that cycle through the rainbow. Follows Android\'s animation settings.</string>
+    <string name="theme_gradient">Gradient</string>
+    <string name="theme_gradient_detail">Your own primary and secondary colors, blended on buttons and highlights.</string>
+    <string name="theme_custom">Custom</string>
+    <string name="theme_custom_detail">Choose each interface color independently.</string>
+    <string name="theme_true_black">True black</string>
+    <string name="theme_true_black_detail">Pure black page and panels, so an OLED screen switches those pixels off. You pick the highlight color.</string>
+    <string name="theme_white_red">Scarlet Snow</string>
+    <string name="theme_white_red_detail">White surfaces with red accents.</string>
 </resources>

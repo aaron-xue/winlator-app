@@ -12,10 +12,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +80,7 @@ private class SurfaceDraft(val layout: SavedInputLayout, val preset: SavedInputB
     var adding by mutableStateOf(false)
     var properties by mutableStateOf(false)
     var clickProperties by mutableStateOf(false)
+    var theming by mutableStateOf(false)
     var history by mutableStateOf<List<SurfaceSnapshot>>(emptyList())
     var canvas by mutableStateOf(IntSize.Zero)
     var layoutScale by mutableFloatStateOf(layout.scale)
@@ -252,7 +256,8 @@ private class SurfaceDraft(val layout: SavedInputLayout, val preset: SavedInputB
 
 @Composable
 internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBindings, onDismiss: () -> Unit,
-    onSave: (SavedInputLayout, SavedInputBindings) -> Unit, initialSelection: String? = null) {
+    onSave: (SavedInputLayout, SavedInputBindings) -> Unit, initialSelection: String? = null,
+    onThemeSelected: (String) -> Unit = {}) {
     val context = LocalContext.current
     val draft = remember {
         val (display, metrics) = InputLibraries.primaryDisplay(context)
@@ -337,13 +342,37 @@ internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBi
         dismissButton = { PadTextButton(onClick = { discard = false }) { Text(stringResource(R.string.common_cancel)) } })
     failure?.let { AlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.input_save_failed)) }, text = { Text(it) },
         confirmButton = { PadTextButton(onClick = { failure = null }) { Text(stringResource(R.string.common_ok)) } }) }
+    if (draft.theming) AlertDialog(onDismissRequest = { draft.theming = false }, title = { Text(stringResource(R.string.theme)) },
+        confirmButton = {}, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            val current = SessionPrefs.theme(context)
+            for (palette in Themes.all) {
+                PadTextButton(onClick = {
+                    SessionPrefs.setTheme(context, palette.id)
+                    onThemeSelected(palette.id)
+                    draft.theming = false
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(16.dp).background(palette.primary, CircleShape))
+                        Text(stringResource(palette.label), modifier = Modifier.weight(1f, fill = false))
+                        if (palette.id == current) Text("✓", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        } })
 }
 
 @Composable
 private fun SurfaceCanvas(draft: SurfaceDraft, transparent: Boolean = false, modifier: Modifier = Modifier.fillMaxSize()) {
+    val palette = LocalPalette.current
+    val appliedTheme = remember { mutableStateOf<String?>(null) }
     AndroidView(factory = { InputSurfaceEditorView(it) }, modifier = modifier.testTag("input-layout-canvas"),
         update = { view ->
-            view.setBackgroundColor(if (transparent) android.graphics.Color.TRANSPARENT else android.graphics.Color.rgb(10, 11, 13))
+            if (appliedTheme.value != palette.id) {
+                appliedTheme.value = palette.id
+                view.applyTheme(palette.primary.toArgb(), palette.onPrimary.toArgb(), palette.background.toArgb(), palette.line.toArgb(),
+                    palette.onBackground.toArgb(), palette.onSurfaceVariant.toArgb(), palette.surfaceVariant.toArgb(), palette.line2.toArgb())
+            }
+            view.setBackgroundColor(if (transparent) android.graphics.Color.TRANSPARENT else view.canvasColor)
             view.style = draft.layout.style.copy(hidden = emptySet()); view.sourceLayout = draft.layout.copy(scale = draft.layoutScale); view.aspect = draft.aspect; view.elements = draft.elements; view.selected = draft.selected; view.snap = draft.snap
             view.isEnabled = !draft.properties && !draft.adding
             view.grid = if (draft.grid > 0) 1f / draft.grid else 0f
@@ -483,6 +512,7 @@ private fun SurfaceToolbar(draft: SurfaceDraft, onSave: () -> Unit, onLeave: () 
         SecondaryButton(stringResource(R.string.input_editor_add), enabled = draft.elements.size < 64, compact = true) { draft.adding = true }
         SecondaryButton(stringResource(R.string.input_editor_undo), enabled = draft.history.isNotEmpty(), compact = true) { draft.undo() }
         if (draft.defaults != null) SecondaryButton(stringResource(R.string.input_reset_positions), enabled = draft.positioned != null, compact = true) { draft.resetPositions(context) }
+        SecondaryButton(stringResource(R.string.theme), compact = true) { draft.theming = true }
         PrimaryButton(stringResource(R.string.input_editor_done), compact = true, onClick = onSave)
     }
     if (draft.elements.isNotEmpty()) SliderRow(stringResource(if (draft.element != null) R.string.flow_size_control else R.string.flow_size_layout), null, draft.scale, draft.scaleRange, step = 5,

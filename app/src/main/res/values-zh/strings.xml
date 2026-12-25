@@ -556,4 +556,23 @@
     <string name="flow_landscape">横屏</string>
     <string name="flow_landscape_separate">横屏保留各自的位置。</string>
     <string name="flow_portrait_separate">竖屏保留各自的位置。</string>
+
+    <string name="theme_graphite">石墨</string>
+    <string name="theme_graphite_detail">石墨色界面，选中、聚焦或按下的元素均使用标志自带的球形蓝色。</string>
+    <string name="theme_paper">黑底白纸</string>
+    <string name="theme_paper_detail">以白色为主色，图标的蓝色用于分隔线、圆环和圆点等提示。</string>
+    <string name="theme_icon_blue">图标蓝</string>
+    <string name="theme_icon_blue_detail">黑色背景、白色文字，选中、聚焦或按下的元素使用蓝色。</string>
+    <string name="theme_electric">电光藏青</string>
+    <string name="theme_electric_detail">更明亮的蓝色，配以偏藏青而非灰色的界面。</string>
+    <string name="theme_inner_gamer">Inner Gamer</string>
+    <string name="theme_inner_gamer_detail">在彩虹色之间循环变化的颜色。遵循 Android 的动画设置。</string>
+    <string name="theme_gradient">渐变</string>
+    <string name="theme_gradient_detail">你自己选择的主色和辅色，在按钮和高亮处渐变呈现。</string>
+    <string name="theme_custom">自定义</string>
+    <string name="theme_custom_detail">分别选择界面的每种颜色。</string>
+    <string name="theme_true_black">纯黑</string>
+    <string name="theme_true_black_detail">页面和面板为纯黑，OLED 屏幕会关闭这些像素。强调色由你选择。</string>
+    <string name="theme_white_red">猩红之雪</string>
+    <string name="theme_white_red_detail">白色界面配红色点缀。</string>
 </resources>

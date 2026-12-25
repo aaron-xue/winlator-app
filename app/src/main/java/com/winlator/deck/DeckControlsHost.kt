@@ -3,7 +3,9 @@ package com.winlator.deck
 import android.content.Context
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.ui.graphics.toArgb
 import com.winlator.core.FileUtils
+import com.winlator.deck.ui.Themes
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.xserver.XServer
 import java.io.File
@@ -30,7 +32,16 @@ class DeckControlsHost(context: Context, private val xServer: XServer, fakeInput
         val layout = imported?.first
         router.setProfile(buildProfile(imported?.second))
         view.updateLayout(layout)
+        applyTheme()
         view.visibility = if (layout == null) View.GONE else View.VISIBLE
+    }
+
+    /** Re-applies the persisted theme palette to the rendered controls. */
+    fun applyTheme() {
+        Themes.loadGradient(view.context)
+        val p = Themes.current(view.context)
+        view.applyTheme(p.primary.toArgb(), p.onPrimary.toArgb(), p.background.toArgb(), p.line.toArgb(),
+            p.onBackground.toArgb(), p.onSurfaceVariant.toArgb(), p.surfaceVariant.toArgb(), p.line2.toArgb())
     }
 
     /** Routes the virtual gamepad state back through Winlator's native gamepad UDP path. */

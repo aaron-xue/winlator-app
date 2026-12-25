@@ -109,6 +109,12 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
     fun releaseAll() = surface.releaseInputs()
     fun reload() { releaseAll(); placements.clear(); render() }
 
+    /** Re-applies the active theme palette to the rendered controls and quick toggle. */
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+        this.surface.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
+        quickToggle.invalidate()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)

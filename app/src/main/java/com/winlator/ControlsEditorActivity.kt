@@ -2,12 +2,17 @@ package com.winlator
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
 import com.winlator.deck.InputLayoutFile
 import com.winlator.deck.InputLayoutScreen
 import com.winlator.deck.SavedInputBindings
 import com.winlator.deck.SavedInputLayout
+import com.winlator.deck.SessionPrefs
 import com.winlator.deck.WinlatorLayouts
 import com.winlator.deck.newInputId
 import com.winlator.deck.ui.DeckTheme
@@ -39,13 +44,15 @@ class ControlsEditorActivity : BaseActivity() {
         } ?: emptyLayout(name, metrics.widthPixels, metrics.heightPixels)
 
         setContent {
-            DeckTheme {
+            var themeId by remember { mutableStateOf(SessionPrefs.theme(this)) }
+            DeckTheme(theme = themeId) {
                 val (layout, bindings) = imported
                 InputSurfaceDialog(
                     layout = layout,
                     bindings = bindings,
                     onDismiss = { finish() },
                     onSave = { saved, savedBindings -> persist(file, raw, saved, savedBindings) },
+                    onThemeSelected = { themeId = it },
                 )
             }
         }

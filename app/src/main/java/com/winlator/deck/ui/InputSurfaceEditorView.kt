@@ -54,8 +54,12 @@ internal class InputSurfaceEditorView(context: Context) : FrameLayout(context) {
     var onChange: (List<InputSurfaceElement>) -> Unit = {}
     var onResize: (Int, Int) -> Unit = { _, _ -> }
     var onDisplayed: (List<InputSurfaceElement>) -> Unit = {}
+    var accentColor = Color.rgb(26, 159, 255)
+        set(value) { field = value; invalidate() }
+    var canvasColor = Color.rgb(10, 11, 13)
+        set(value) { field = value; setBackgroundColor(value) }
     private val preview = InputSurfaceView(context)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(26, 159, 255); strokeWidth = 2 * resources.displayMetrics.density }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor; strokeWidth = 2 * resources.displayMetrics.density }
     private val radius = 14 * resources.displayMetrics.density
     private var original: List<InputSurfaceElement> = emptyList()
     private var downX = 0f
@@ -66,8 +70,14 @@ internal class InputSurfaceEditorView(context: Context) : FrameLayout(context) {
     private var visibleElements: List<InputSurfaceElement> = emptyList()
 
     init {
-        setBackgroundColor(Color.rgb(10, 11, 13))
+        setBackgroundColor(canvasColor)
         addView(preview, LayoutParams(-1, -1))
+    }
+
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+        accentColor = accent
+        canvasColor = surface
+        preview.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
     }
 
     private fun updatePreviewStyle() {
@@ -114,6 +124,7 @@ internal class InputSurfaceEditorView(context: Context) : FrameLayout(context) {
             while (y < height) { canvas.drawLine(0f, y, width.toFloat(), y, gridPaint); y += step }
         }
         super.dispatchDraw(canvas)
+        paint.color = accentColor
         paint.style = Paint.Style.STROKE
         guideX?.let { canvas.drawLine(width * it, 0f, width * it, height.toFloat(), paint) }
         guideY?.let { canvas.drawLine(0f, height * it, width.toFloat(), height * it, paint) }
