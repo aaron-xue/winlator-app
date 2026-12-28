@@ -7,11 +7,14 @@
 #include <zstd.h>
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +22,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -261,7 +265,14 @@ private:
     AAsset* asset_ = nullptr;
 };
 
-class FileWriter final {
+class Sink {
+public:
+    virtual ~Sink() = default;
+    virtual bool write(const uint8_t* data, size_t length) = 0;
+    virtual bool finish() = 0;
+};
+
+class FileWriter final : public Sink {
 public:
     FileWriter(const std::string& path, bool nofollow) {
         int flags = O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC;
@@ -286,7 +297,7 @@ public:
         return file_ != nullptr;
     }
 
-    bool write(const uint8_t* data, size_t length) {
+    bool write(const uint8_t* data, size_t length) override {
         return file_ && std::fwrite(data, 1, length, file_) == length;
     }
 
@@ -295,6 +306,10 @@ public:
         FILE* file = file_;
         file_ = nullptr;
         return std::fclose(file) == 0;
+    }
+
+    bool finish() override {
+        return close();
     }
 
 private:
@@ -412,6 +427,195 @@ private:
     bool frame_finished_ = false;
 };
 
+class XzWriter final : public Sink {
+public:
+    XzWriter(std::unique_ptr<FileWriter> sink, uint32_t preset) : sink_(std::move(sink)) {
+        if (!sink_ || !sink_->ok()) return;
+        if (lzma_easy_encoder(&strm_, preset, LZMA_CHECK_CRC64) != LZMA_OK) {
+            NATIVE_LOGW("lzma_easy_encoder failed");
+            return;
+        }
+        ok_ = true;
+    }
+
+    ~XzWriter() override {
+        if (ok_) lzma_end(&strm_);
+    }
+
+    bool ok() const { return ok_; }
+
+    bool write(const uint8_t* data, size_t length) override {
+        if (!ok_) return false;
+        strm_.next_in = data;
+        strm_.avail_in = length;
+        while (strm_.avail_in > 0) {
+            strm_.next_out = out_buffer_.data();
+            strm_.avail_out = out_buffer_.size();
+            lzma_ret ret = lzma_code(&strm_, LZMA_RUN);
+            if (ret != LZMA_OK) return false;
+            const size_t produced = out_buffer_.size() - strm_.avail_out;
+            if (produced > 0 && !sink_->write(out_buffer_.data(), produced)) return false;
+        }
+        return true;
+    }
+
+    bool finish() override {
+        if (!ok_) return false;
+        while (true) {
+            strm_.next_out = out_buffer_.data();
+            strm_.avail_out = out_buffer_.size();
+            lzma_ret ret = lzma_code(&strm_, LZMA_FINISH);
+            const size_t produced = out_buffer_.size() - strm_.avail_out;
+            if (produced > 0 && !sink_->write(out_buffer_.data(), produced)) return false;
+            if (ret == LZMA_STREAM_END) break;
+            if (ret != LZMA_OK) return false;
+        }
+        return sink_->finish();
+    }
+
+private:
+    std::unique_ptr<FileWriter> sink_;
+    lzma_stream strm_ = LZMA_STREAM_INIT;
+    bool ok_ = false;
+    std::vector<uint8_t> out_buffer_ = std::vector<uint8_t>(kBufferSize);
+};
+
+class ZstdWriter final : public Sink {
+public:
+    ZstdWriter(std::unique_ptr<FileWriter> sink, int level)
+        : sink_(std::move(sink)), stream_(ZSTD_createCStream()) {
+        if (!sink_ || !sink_->ok() || !stream_) return;
+        if (ZSTD_isError(ZSTD_CCtx_setParameter(stream_, ZSTD_c_compressionLevel, level))) return;
+        ok_ = true;
+    }
+
+    ~ZstdWriter() override {
+        if (stream_) ZSTD_freeCStream(stream_);
+    }
+
+    bool ok() const { return ok_; }
+
+    bool write(const uint8_t* data, size_t length) override {
+        if (!ok_) return false;
+        ZSTD_inBuffer input{data, length, 0};
+        while (input.pos < input.size) {
+            ZSTD_outBuffer output{out_buffer_.data(), out_buffer_.size(), 0};
+            size_t ret = ZSTD_compressStream2(stream_, &output, &input, ZSTD_e_continue);
+            if (ZSTD_isError(ret)) return false;
+            if (output.pos > 0 && !sink_->write(out_buffer_.data(), output.pos)) return false;
+        }
+        return true;
+    }
+
+    bool finish() override {
+        if (!ok_) return false;
+        while (true) {
+            ZSTD_outBuffer output{out_buffer_.data(), out_buffer_.size(), 0};
+            size_t remaining = ZSTD_compressStream2(stream_, &output, nullptr, ZSTD_e_end);
+            if (ZSTD_isError(remaining)) return false;
+            if (output.pos > 0 && !sink_->write(out_buffer_.data(), output.pos)) return false;
+            if (remaining == 0) break;
+        }
+        return sink_->finish();
+    }
+
+private:
+    std::unique_ptr<FileWriter> sink_;
+    ZSTD_CStream* stream_ = nullptr;
+    bool ok_ = false;
+    std::vector<uint8_t> out_buffer_ =
+        std::vector<uint8_t>(std::max<size_t>(kBufferSize, ZSTD_CStreamOutSize()));
+};
+
+class CountingReader final : public Reader {
+public:
+    explicit CountingReader(std::unique_ptr<Reader> inner) : inner_(std::move(inner)) {}
+
+    ssize_t read(uint8_t* out, size_t length) override {
+        ssize_t n = inner_->read(out, length);
+        if (n > 0) count_ += static_cast<uint64_t>(n);
+        return n;
+    }
+
+    uint64_t count() const { return count_; }
+
+private:
+    std::unique_ptr<Reader> inner_;
+    uint64_t count_ = 0;
+};
+
+class PeekableReader final : public Reader {
+public:
+    explicit PeekableReader(std::unique_ptr<Reader> inner) : inner_(std::move(inner)) {}
+
+    const std::vector<uint8_t>& peek(size_t length) {
+        while (peek_.size() < length && !eof_) {
+            uint8_t buffer[8192];
+            ssize_t n = inner_->read(buffer, sizeof(buffer));
+            if (n <= 0) {
+                eof_ = true;
+                break;
+            }
+            peek_.insert(peek_.end(), buffer, buffer + n);
+        }
+        return peek_;
+    }
+
+    ssize_t read(uint8_t* out, size_t length) override {
+        if (peek_pos_ < peek_.size()) {
+            const size_t available = peek_.size() - peek_pos_;
+            const size_t n = std::min(length, available);
+            std::memcpy(out, peek_.data() + peek_pos_, n);
+            peek_pos_ += n;
+            return static_cast<ssize_t>(n);
+        }
+        return inner_->read(out, length);
+    }
+
+private:
+    std::unique_ptr<Reader> inner_;
+    std::vector<uint8_t> peek_;
+    size_t peek_pos_ = 0;
+    bool eof_ = false;
+};
+
+class JavaStreamProgressListener {
+public:
+    JavaStreamProgressListener(JNIEnv* env, jobject listener) : env_(env), listener_(listener) {
+        if (!listener_) return;
+        jclass cls = env_->FindClass("com/winlator/core/NativeContentIO$StreamProgressListener");
+        if (!cls) return;
+        on_progress_ = env_->GetMethodID(cls, "onProgress", "(F)V");
+        is_active_ = env_->GetMethodID(cls, "isActive", "()Z");
+        enabled_ = on_progress_ != nullptr && is_active_ != nullptr;
+    }
+
+    bool enabled() const { return enabled_; }
+
+    void onProgress(float fraction) {
+        if (!enabled_) return;
+        env_->CallVoidMethod(listener_, on_progress_, static_cast<jfloat>(fraction));
+        if (env_->ExceptionCheck()) env_->ExceptionClear();
+    }
+
+    bool isActive() {
+        if (!enabled_) return true;
+        jboolean active = env_->CallBooleanMethod(listener_, is_active_);
+        if (env_->ExceptionCheck()) {
+            env_->ExceptionClear();
+            return false;
+        }
+        return active == JNI_TRUE;
+    }
+
+private:
+    JNIEnv* env_;
+    jobject listener_;
+    jmethodID on_progress_ = nullptr;
+    jmethodID is_active_ = nullptr;
+    bool enabled_ = false;
+};
+
 class JavaExtractListener {
 public:
     JavaExtractListener(JNIEnv* env, jobject listener) : env_(env), listener_(listener) {
@@ -477,7 +681,8 @@ bool extract_tar(
     const std::string& destination,
     JNIEnv* env,
     jobject listener,
-    bool enforce_safe_symlinks) {
+    bool enforce_safe_symlinks,
+    const std::function<bool()>& tick = nullptr) {
     JavaExtractListener java_listener(env, listener);
     std::vector<uint8_t> header(512);
     std::optional<std::string> next_name;
@@ -528,6 +733,7 @@ bool extract_tar(
             }
         }
         if (all_zero) return true;
+        if (tick && !tick()) return false;
 
         auto* h = reinterpret_cast<const char*>(header.data());
         std::string name = tar_string(h, 100);
@@ -624,6 +830,10 @@ bool extract_tar(
                     break;
                 }
                 remaining -= chunk;
+                if (tick && !tick()) {
+                    ok = false;
+                    break;
+                }
             }
             if (!out.close()) ok = false;
             if (!ok) return false;
@@ -654,6 +864,299 @@ bool extract_tar(
     }
 }
 
+constexpr uint64_t kMaxReadSize = 256ULL * 1024 * 1024;
+
+std::string base_name(const std::string& path) {
+    const size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos) return path;
+    if (slash + 1 == path.size()) return {};
+    return path.substr(slash + 1);
+}
+
+uint64_t file_size(const std::string& path) {
+    struct stat st;
+    if (::stat(path.c_str(), &st) != 0 || st.st_size < 0) return 0;
+    return static_cast<uint64_t>(st.st_size);
+}
+
+void write_tar_octal(char* field, size_t length, uint64_t value) {
+    std::memset(field, ' ', length);
+    char buffer[64];
+    int n = std::snprintf(buffer, sizeof(buffer), "%llo", static_cast<unsigned long long>(value));
+    if (n <= 0) return;
+    size_t digits = static_cast<size_t>(n);
+    if (digits > length - 1) digits = length - 1;
+    std::memcpy(field + (length - digits), buffer + (static_cast<size_t>(n) - digits), digits);
+}
+
+void write_tar_checksum(char* header) {
+    std::memset(header + 148, ' ', 8);
+    uint64_t sum = 0;
+    for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(header[i]);
+    char buffer[16];
+    int n = std::snprintf(buffer, sizeof(buffer), "%06llo", static_cast<unsigned long long>(sum));
+    std::memcpy(header + 148, buffer, static_cast<size_t>(n));
+    header[148 + n] = '\0';
+    header[148 + n + 1] = ' ';
+}
+
+bool split_ustar_name(std::string name, std::string* prefix, std::string* filename) {
+    bool trailing_slash = name.size() > 1 && name.back() == '/';
+    if (trailing_slash) name.pop_back();
+
+    if (name.size() <= 100) {
+        prefix->clear();
+        *filename = name;
+        if (trailing_slash) filename->push_back('/');
+        return true;
+    }
+    if (name.size() > 255) return false;
+
+    const size_t min_prefix = name.size() - 100;
+    const size_t max_prefix = std::min<size_t>(155, name.size() - 1);
+    for (size_t p = max_prefix; p >= min_prefix; --p) {
+        if (name[p] == '/') {
+            *prefix = name.substr(0, p);
+            *filename = name.substr(p + 1);
+            if (trailing_slash) filename->push_back('/');
+            return true;
+        }
+        if (p == 0) break;
+    }
+    return false;
+}
+
+bool write_tar_header(
+    Sink& sink,
+    const std::string& name,
+    char type,
+    uint64_t size,
+    uint32_t mode,
+    const std::string& linkname) {
+    std::string prefix;
+    std::string filename;
+    if (!split_ustar_name(name, &prefix, &filename)) return false;
+
+    std::array<uint8_t, 512> header{};
+    char* h = reinterpret_cast<char*>(header.data());
+    std::memcpy(h, filename.c_str(), std::min<size_t>(filename.size(), 100));
+    write_tar_octal(h + 100, 8, mode & 07777);
+    write_tar_octal(h + 108, 8, 0);
+    write_tar_octal(h + 116, 8, 0);
+    write_tar_octal(h + 124, 12, size);
+    write_tar_octal(h + 136, 12, 0);
+    h[156] = type;
+    std::memcpy(h + 157, linkname.c_str(), std::min<size_t>(linkname.size(), 100));
+    std::memcpy(h + 257, "ustar", 5);
+    h[262] = '\0';
+    h[263] = '0';
+    h[264] = '0';
+    write_tar_checksum(h);
+    return sink.write(header.data(), header.size());
+}
+
+bool write_gnu_long_name_entry(Sink& sink, char type, const std::string& value) {
+    std::array<uint8_t, 512> header{};
+    char* h = reinterpret_cast<char*>(header.data());
+    std::memcpy(h, "././@LongLink", 13);
+    write_tar_octal(h + 100, 8, 0644);
+    write_tar_octal(h + 124, 12, value.size() + 1);
+    h[156] = type;
+    std::memcpy(h + 257, "ustar", 5);
+    h[262] = '\0';
+    h[263] = '0';
+    h[264] = '0';
+    write_tar_checksum(h);
+    if (!sink.write(header.data(), header.size())) return false;
+
+    std::vector<uint8_t> body(((value.size() + 1 + 511) / 512) * 512, 0);
+    std::memcpy(body.data(), value.data(), value.size());
+    return sink.write(body.data(), body.size());
+}
+
+bool write_tar_entry(
+    Sink& sink,
+    std::string name,
+    char type,
+    uint64_t size,
+    uint32_t mode,
+    std::string linkname = "") {
+    if (linkname.size() > 100) {
+        if (!write_gnu_long_name_entry(sink, 'K', linkname)) return false;
+        linkname.clear();
+    }
+    std::string prefix;
+    std::string filename;
+    if (!split_ustar_name(name, &prefix, &filename)) {
+        if (!write_gnu_long_name_entry(sink, 'L', name)) return false;
+        name.resize(100);
+    }
+    return write_tar_header(sink, name, type, size, mode, linkname);
+}
+
+const std::array<uint8_t, 512>& zero_padding() {
+    static const std::array<uint8_t, 512> pad{};
+    return pad;
+}
+
+bool add_file_to_tar(Sink& sink, const std::string& path, const std::string& entry_name) {
+    FileReader in(path);
+    if (!in.ok()) return false;
+    struct stat st;
+    if (::stat(path.c_str(), &st) != 0) return false;
+    const uint64_t size = st.st_size >= 0 ? static_cast<uint64_t>(st.st_size) : 0;
+    if (!write_tar_entry(sink, entry_name, '0', size, static_cast<uint32_t>(st.st_mode))) return false;
+
+    std::vector<uint8_t> buffer(kBufferSize);
+    uint64_t remaining = size;
+    while (remaining > 0) {
+        const size_t chunk = static_cast<size_t>(std::min<uint64_t>(remaining, buffer.size()));
+        if (!in.read_exact(buffer.data(), chunk)) return false;
+        if (!sink.write(buffer.data(), chunk)) return false;
+        remaining -= chunk;
+    }
+    const uint64_t padding = (512 - (size % 512)) % 512;
+    if (padding > 0 && !sink.write(zero_padding().data(), padding)) return false;
+    return true;
+}
+
+bool add_directory_to_tar(Sink& sink, const std::string& dir_path, const std::string& entry_prefix) {
+    DIR* dir = ::opendir(dir_path.c_str());
+    if (!dir) return false;
+    std::vector<std::string> entries;
+    struct dirent* de;
+    while ((de = ::readdir(dir)) != nullptr) {
+        if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
+        entries.emplace_back(de->d_name);
+    }
+    ::closedir(dir);
+    std::sort(entries.begin(), entries.end());
+
+    for (const std::string& entry : entries) {
+        std::string full = join_path(dir_path, entry);
+        std::string entry_name = entry_prefix + entry;
+        struct stat st;
+        if (::lstat(full.c_str(), &st) != 0) continue;
+        if (S_ISLNK(st.st_mode)) {
+            char target[4096];
+            ssize_t n = ::readlink(full.c_str(), target, sizeof(target) - 1);
+            if (n < 0) continue;
+            if (!write_tar_entry(sink, entry_name, '2', 0, 0777, std::string(target, n))) return false;
+        } else if (S_ISDIR(st.st_mode)) {
+            if (!write_tar_entry(sink, entry_name + "/", '5', 0, static_cast<uint32_t>(st.st_mode))) return false;
+            if (!add_directory_to_tar(sink, full, entry_name + "/")) return false;
+        } else if (S_ISREG(st.st_mode)) {
+            if (!add_file_to_tar(sink, full, entry_name)) return false;
+        }
+    }
+    return true;
+}
+
+bool build_tar(Sink& sink, const std::vector<std::string>& sources, bool skip_first_entry) {
+    for (const std::string& source : sources) {
+        struct stat st;
+        if (::lstat(source.c_str(), &st) != 0) return false;
+        std::string entry = base_name(source);
+        if (S_ISLNK(st.st_mode)) {
+            char target[4096];
+            ssize_t n = ::readlink(source.c_str(), target, sizeof(target) - 1);
+            if (n < 0) return false;
+            if (!write_tar_entry(sink, entry, '2', 0, 0777, std::string(target, n))) return false;
+        } else if (S_ISDIR(st.st_mode)) {
+            std::string prefix;
+            if (!skip_first_entry) {
+                prefix = entry + "/";
+                if (!write_tar_entry(sink, prefix, '5', 0, static_cast<uint32_t>(st.st_mode))) return false;
+            }
+            if (!add_directory_to_tar(sink, source, prefix)) return false;
+        } else if (S_ISREG(st.st_mode)) {
+            if (!add_file_to_tar(sink, source, entry)) return false;
+        }
+    }
+    return true;
+}
+
+bool path_matches(
+    const std::string& entry_name,
+    const std::string& local_path,
+    bool suffix,
+    bool prefix) {
+    if (suffix) {
+        return entry_name.size() >= local_path.size() &&
+               entry_name.compare(entry_name.size() - local_path.size(), local_path.size(), local_path) == 0;
+    }
+    if (prefix) {
+        return entry_name.size() >= local_path.size() &&
+               entry_name.compare(0, local_path.size(), local_path) == 0;
+    }
+    return entry_name == local_path;
+}
+
+bool read_tar_file(
+    Reader& reader,
+    const std::string& local_path,
+    bool suffix,
+    bool prefix,
+    std::vector<uint8_t>* out) {
+    std::vector<uint8_t> header(512);
+    std::optional<std::string> next_name;
+    std::optional<std::string> next_link;
+
+    while (true) {
+        if (!reader.read_exact(header.data(), header.size())) return false;
+        bool all_zero = true;
+        for (uint8_t b : header) {
+            if (b != 0) {
+                all_zero = false;
+                break;
+            }
+        }
+        if (all_zero) return false;
+
+        auto* h = reinterpret_cast<const char*>(header.data());
+        std::string name = tar_string(h, 100);
+        std::string prefix_field = tar_string(h + 345, 155);
+        if (!prefix_field.empty()) name = prefix_field + "/" + name;
+        const uint64_t size = parse_tar_number(h + 124, 12);
+        const char type = h[156] == '\0' ? '0' : h[156];
+
+        if (type == 'L' || type == 'K') {
+            std::string payload;
+            if (!read_payload(reader, size, &payload)) return false;
+            if (type == 'L') next_name = clean_entry_name(read_octal_record_string(std::move(payload)));
+            if (type == 'K') next_link = read_octal_record_string(std::move(payload));
+            continue;
+        }
+        if (type == 'x' || type == 'g') {
+            std::string payload;
+            if (!read_payload(reader, size, &payload)) return false;
+            if (type == 'x') {
+                PaxValues pax = parse_pax(payload);
+                if (pax.path) next_name = clean_entry_name(*pax.path);
+                if (pax.link_path) next_link = *pax.link_path;
+            }
+            continue;
+        }
+
+        if (next_name) {
+            name = *next_name;
+            next_name.reset();
+        } else {
+            name = clean_entry_name(std::move(name));
+        }
+        if (next_link) next_link.reset();
+
+        const uint64_t padding = (512 - (size % 512)) % 512;
+        if ((type == '0' || type == '\0') && path_matches(name, local_path, suffix, prefix)) {
+            if (size > kMaxReadSize) return false;
+            out->assign(static_cast<size_t>(size), '\0');
+            if (size > 0 && !reader.read_exact(out->data(), static_cast<size_t>(size))) return false;
+            return true;
+        }
+        if (!reader.skip(size + padding)) return false;
+    }
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -678,6 +1181,174 @@ Java_com_winlator_core_NativeContentIO_nativeExtractArchive(
     }
     if (!ok && env->ExceptionCheck()) return JNI_FALSE;
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_winlator_core_NativeContentIO_nativeCompress(
+    JNIEnv* env,
+    jclass,
+    jint type,
+    jobjectArray jsources,
+    jstring jdestination,
+    jint level) {
+    std::string destination = jstr(env, jdestination);
+    if (destination.empty() || !jsources) return JNI_FALSE;
+
+    jsize count = env->GetArrayLength(jsources);
+    if (count <= 0) return JNI_FALSE;
+    std::vector<std::string> sources;
+    sources.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        jstring jsource = static_cast<jstring>(env->GetObjectArrayElement(jsources, i));
+        sources.push_back(jstr(env, jsource));
+        if (jsource) env->DeleteLocalRef(jsource);
+    }
+    if (sources.empty()) return JNI_FALSE;
+    for (const std::string& s : sources) {
+        if (s.empty()) return JNI_FALSE;
+    }
+
+    const bool skip_first_entry = sources.size() == 1 && base_name(sources[0]) == ".";
+
+    auto file_sink = std::make_unique<FileWriter>(destination, false);
+    if (!file_sink->ok()) return JNI_FALSE;
+
+    bool ok = false;
+    if (type == 0) {
+        XzWriter writer(std::move(file_sink), level < 0 ? 0u : static_cast<uint32_t>(level));
+        ok = writer.ok() && build_tar(writer, sources, skip_first_entry) && writer.finish();
+    } else if (type == 1) {
+        ZstdWriter writer(std::move(file_sink), level);
+        ok = writer.ok() && build_tar(writer, sources, skip_first_entry) && writer.finish();
+    }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_winlator_core_NativeContentIO_nativeReadFile(
+    JNIEnv* env,
+    jclass,
+    jint type,
+    jstring jsource,
+    jstring jlocal_path) {
+    std::string source = jstr(env, jsource);
+    std::string local_path = jstr(env, jlocal_path);
+    if (source.empty() || local_path.empty()) return nullptr;
+
+    const bool suffix = local_path.front() == '*';
+    const bool prefix = !suffix && local_path.back() == '*';
+    local_path.erase(std::remove(local_path.begin(), local_path.end(), '*'), local_path.end());
+    if (local_path.empty()) return nullptr;
+
+    auto raw = std::make_unique<FileReader>(source);
+    if (!raw->ok()) return nullptr;
+
+    std::vector<uint8_t> data;
+    bool ok = false;
+    if (type == 0) {
+        XzReader reader(std::move(raw));
+        ok = reader.ok() && read_tar_file(reader, local_path, suffix, prefix, &data);
+    } else if (type == 1) {
+        ZstdReader reader(std::move(raw));
+        ok = reader.ok() && read_tar_file(reader, local_path, suffix, prefix, &data);
+    }
+    if (!ok) return nullptr;
+
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(data.size()));
+    if (result && !data.empty()) {
+        env->SetByteArrayRegion(result, 0, static_cast<jsize>(data.size()),
+                                reinterpret_cast<const jbyte*>(data.data()));
+    }
+    return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_winlator_core_NativeContentIO_nativeExtractStream(
+    JNIEnv* env,
+    jclass,
+    jint type,
+    jstring jsource,
+    jstring jdestination_dir,
+    jstring jbase_name,
+    jobject progress_listener) {
+    constexpr jint kResultOk = 0;
+    constexpr jint kResultCancelled = 1;
+    constexpr jint kResultError = -1;
+
+    std::string source = jstr(env, jsource);
+    std::string destination_dir = jstr(env, jdestination_dir);
+    std::string base = jstr(env, jbase_name);
+    if (source.empty() || destination_dir.empty() || base.empty()) return kResultError;
+    if (!mkdirs(destination_dir)) return kResultError;
+
+    auto raw = std::make_unique<FileReader>(source);
+    if (!raw->ok()) return kResultError;
+    auto counting = std::make_unique<CountingReader>(std::move(raw));
+    CountingReader* counting_ptr = counting.get();
+
+    std::unique_ptr<Reader> decompressed;
+    if (type == 0) {
+        auto xz = std::make_unique<XzReader>(std::move(counting));
+        if (!xz->ok()) return kResultError;
+        decompressed = std::move(xz);
+    } else if (type == 1) {
+        auto zstd = std::make_unique<ZstdReader>(std::move(counting));
+        if (!zstd->ok()) return kResultError;
+        decompressed = std::move(zstd);
+    } else {
+        return kResultError;
+    }
+
+    const uint64_t total = file_size(source);
+    JavaStreamProgressListener stream_listener(env, progress_listener);
+    bool cancelled = false;
+    auto tick = [&]() -> bool {
+        if (!stream_listener.enabled()) return true;
+        const double fraction = total > 0 ? static_cast<double>(counting_ptr->count()) / static_cast<double>(total) : 1.0;
+        stream_listener.onProgress(static_cast<float>(fraction));
+        if (!stream_listener.isActive()) {
+            cancelled = true;
+            return false;
+        }
+        return true;
+    };
+
+    PeekableReader peekable(std::move(decompressed));
+    const std::vector<uint8_t>& head = peekable.peek(512);
+    const bool is_tar =
+        head.size() >= 512 && std::memcmp(head.data() + 257, "ustar", 5) == 0;
+
+    bool ok = false;
+    if (is_tar) {
+        ok = extract_tar(peekable, destination_dir, env, nullptr, true, tick);
+    } else {
+        std::string out_path = join_path(destination_dir, base);
+        if (!ensure_parent_dir(out_path)) return kResultError;
+        FileWriter out(out_path, true);
+        if (!out.ok()) return kResultError;
+        std::vector<uint8_t> buffer(kBufferSize);
+        ok = true;
+        while (true) {
+            ssize_t n = peekable.read(buffer.data(), buffer.size());
+            if (n < 0) {
+                ok = false;
+                break;
+            }
+            if (n == 0) break;
+            if (!out.write(buffer.data(), static_cast<size_t>(n))) {
+                ok = false;
+                break;
+            }
+            if (!tick()) {
+                ok = false;
+                break;
+            }
+        }
+        if (ok) ok = out.finish();
+    }
+
+    if (cancelled) return kResultCancelled;
+    return ok ? kResultOk : kResultError;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

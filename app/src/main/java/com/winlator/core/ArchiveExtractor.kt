@@ -7,13 +7,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
-import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
-import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
-import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
 
 object ArchiveExtractor {
     private const val BUFFER_SIZE = 1 shl 16
@@ -24,13 +21,13 @@ object ArchiveExtractor {
 
     private val SIMPLE_SUFFIXES =
         listOf(
-            ".zip", ".7z", ".tar",
+            ".zip", ".tar",
             ".tgz", ".tbz2", ".tbz", ".txz", ".tzst",
             ".gz", ".bz2", ".xz", ".zst", ".zstd",
             ".wcp",
         )
 
-    private enum class Format { ZIP, SEVENZ, XZ, ZSTD, GZIP, BZIP2, NONE }
+    private enum class Format { ZIP, XZ, ZSTD, GZIP, BZIP2, NONE }
 
     fun isSupported(file: File): Boolean {
         if (!file.isFile) return false
@@ -60,7 +57,7 @@ object ArchiveExtractor {
         if (!destDir.exists() && !destDir.mkdirs()) throw IOException("Cannot create ${destDir.name}")
         when (val format = detectFormat(source)) {
             Format.ZIP -> extractZip(source, destDir, onProgress, isActive)
-            Format.SEVENZ -> extractSevenZ(source, destDir, onProgress, isActive)
+            Format.XZ, Format.ZSTD -> extractNativeStream(source, destDir, format, onProgress, isActive)
             else -> extractStream(source, destDir, format, onProgress, isActive)
         }
     }
@@ -73,7 +70,6 @@ object ArchiveExtractor {
     private fun magicFormat(head: ByteArray): Format =
         when {
             matches(head, 0x50, 0x4B, 0x03, 0x04) -> Format.ZIP
-            matches(head, 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> Format.SEVENZ
             matches(head, 0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00) -> Format.XZ
             matches(head, 0x28, 0xB5, 0x2F, 0xFD) -> Format.ZSTD
             matches(head, 0x1F, 0x8B) -> Format.GZIP
@@ -85,7 +81,6 @@ object ArchiveExtractor {
         val name = source.name.lowercase(Locale.ROOT)
         return when {
             name.endsWith(".zip") -> Format.ZIP
-            name.endsWith(".7z") -> Format.SEVENZ
             name.endsWith(".gz") || name.endsWith(".tgz") -> Format.GZIP
             name.endsWith(".bz2") || name.endsWith(".tbz2") || name.endsWith(".tbz") -> Format.BZIP2
             name.endsWith(".xz") || name.endsWith(".txz") -> Format.XZ
@@ -151,39 +146,24 @@ object ArchiveExtractor {
         onProgress(1f)
     }
 
-    private fun extractSevenZ(
+    private fun extractNativeStream(
         source: File,
         destDir: File,
+        format: Format,
         onProgress: (Float) -> Unit,
         isActive: () -> Boolean,
     ) {
-        SevenZFile.builder().setFile(source).get().use { archive ->
-            val total = archive.entries.sumOf { it.size.coerceAtLeast(0L) }.coerceAtLeast(1L)
-            var done = 0L
-            val reporter = ProgressReporter(onProgress)
-            val buffer = ByteArray(BUFFER_SIZE)
-            while (true) {
-                if (!isActive()) throw CancellationException()
-                val entry = archive.nextEntry ?: break
-                val target = safeChild(destDir, entry.name) ?: continue
-                if (entry.isDirectory) {
-                    target.mkdirs()
-                    continue
-                }
-                target.parentFile?.mkdirs()
-                target.outputStream().use { out ->
-                    while (true) {
-                        if (!isActive()) throw CancellationException()
-                        val read = archive.read(buffer)
-                        if (read < 0) break
-                        out.write(buffer, 0, read)
-                        done += read
-                        reporter.report(done.toFloat() / total)
-                    }
-                }
-            }
+        val type = if (format == Format.XZ) NativeContentIO.TYPE_XZ else NativeContentIO.TYPE_ZSTD
+        val result =
+            NativeContentIO.extractStream(type, source, destDir, baseName(source), object : NativeContentIO.StreamProgressListener {
+                override fun onProgress(fraction: Float) = onProgress(fraction)
+                override fun isActive(): Boolean = isActive()
+            })
+        when (result) {
+            NativeContentIO.RESULT_OK -> onProgress(1f)
+            NativeContentIO.RESULT_CANCELLED -> throw CancellationException()
+            else -> throw IOException("Failed to extract ${source.name}")
         }
-        onProgress(1f)
     }
 
     private fun extractStream(
@@ -216,8 +196,6 @@ object ArchiveExtractor {
         when (format) {
             Format.GZIP -> GzipCompressorInputStream(stream, true)
             Format.BZIP2 -> BZip2CompressorInputStream(stream, true)
-            Format.XZ -> XZCompressorInputStream(stream, true)
-            Format.ZSTD -> ZstdCompressorInputStream(stream)
             else -> stream
         }
 

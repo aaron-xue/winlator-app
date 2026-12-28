@@ -28,3 +28,11 @@
 -keep class com.winlator.core.TarCompressorUtils$OnExtractFileListener {
     *;
 }
+
+# xz/zstd tar handling is done natively (native_content_io.cpp). The
+# org.apache.commons:commons-compress jar still carries optional XZ/Zstd
+# compressor stream classes, but they are no longer reachable from app code.
+# The zstd-jni and org.tukaani:xz dependencies have been removed, so silence
+# R8's missing-class errors for these now-dead code paths.
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.tukaani.xz.**
