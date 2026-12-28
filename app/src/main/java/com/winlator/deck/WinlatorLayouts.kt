@@ -114,17 +114,17 @@ object WinlatorLayouts {
         val elements = mutableListOf<InputSurfaceElement>()
         val actions = mutableMapOf<String, InputAction>()
         fun placeRect(kind: InputElementKind, name: String, x: Float, y: Float, w: Float, h: Float, action: InputAction,
-            shape: InputButtonShape = InputButtonShape.ROUNDED, toggle: Boolean = false) {
+            shape: InputButtonShape = InputButtonShape.ROUNDED, toggle: Boolean = false, icon: Int = 0) {
             // Too many controls fails the import instead of leaving some out.
             require(elements.size < 64)
             val control = (action as? InputAction.Native)?.target ?: kind.control
             val element = InputSurfaceElement(control, x, y, w, h, newInputId(), kind, name.ifBlank { "?" }.take(80),
-                toggle = toggle && (kind == InputElementKind.BUTTON || kind == InputElementKind.TRIGGER), buttonShape = shape).bounded()
+                toggle = toggle && (kind == InputElementKind.BUTTON || kind == InputElementKind.TRIGGER), icon = icon, buttonShape = shape).bounded()
             elements += element
             actions[element.id] = action.takeIf { it.validFor(element) } ?: InputAction.Disabled
         }
         fun place(kind: InputElementKind, name: String, cx: Float, cy: Float, baseW: Double, baseH: Double, scale: Double, action: InputAction,
-            shape: InputButtonShape = InputButtonShape.ROUNDED, toggle: Boolean = false) {
+            shape: InputButtonShape = InputButtonShape.ROUNDED, toggle: Boolean = false, icon: Int = 0) {
             val baseHeight = baseH * aspect
             val fit = minOf(1.0, 1.0 / (2 * baseW * scale * .01), 1.0 / (2 * baseHeight * scale * .01))
             val baseLargest = maxOf(baseW, baseHeight)
@@ -132,7 +132,7 @@ object WinlatorLayouts {
             val target = minOf(.5, maxOf(baseLargest * scale * .01 * fit, MIN_FRACTION / 2 / ratio))
             val w = (baseW / baseLargest * target).toFloat().coerceAtLeast(MIN_FRACTION / 2)
             val h = (baseHeight / baseLargest * target).toFloat().coerceAtLeast(MIN_FRACTION / 2)
-            placeRect(kind, name, (cx - w).coerceIn(0f, (1f - 2 * w).coerceAtLeast(0f)), (cy - h).coerceIn(0f, (1f - 2 * h).coerceAtLeast(0f)), 2 * w, 2 * h, action, shape, toggle)
+            placeRect(kind, name, (cx - w).coerceIn(0f, (1f - 2 * w).coerceAtLeast(0f)), (cy - h).coerceIn(0f, (1f - 2 * h).coerceAtLeast(0f)), 2 * w, 2 * h, action, shape, toggle, icon)
         }
         for (i in 0 until source.length()) {
             val e = source.optJSONObject(i) ?: continue
@@ -144,16 +144,28 @@ object WinlatorLayouts {
             when (e.optString("type")) {
                 "BUTTON" -> {
                     val bound = bindings.filter { it != "NONE" && it.isNotBlank() }
-                    val binding = bound.firstOrNull() ?: continue
+                    val binding = bound.firstOrNull()
                     // A button presses every bound slot at once, so several keys make one chord.
                     val chord = bound.mapNotNull(::key).distinct().take(8)
-                    val action = if (bound.size > 1 && chord.size == bound.size) InputAction.Keys(chord)
-                        else buttonAction(binding) ?: InputAction.Disabled
+                    val action = when {
+                        binding == null -> InputAction.Disabled
+                        bound.size > 1 && chord.size == bound.size -> InputAction.Keys(chord)
+                        else -> buttonAction(binding) ?: InputAction.Disabled
+                    }
                     val trigger = action is InputAction.Native && (action.target == InputControl.LT || action.target == InputControl.RT)
                     val ratio = e.optDouble("aspect", 2.0).takeIf { !it.isNaN() && it > 0.0 }?.coerceAtMost(1e6)?.toFloat() ?: 2f
                     val (hw, hh) = when (e.optString("shape")) { "", "RECT", "ROUND_RECT" -> 2f * ratio to 2f; "SQUARE" -> 2.5f to 2.5f; else -> 3f to 3f }
-                    place(if (trigger) InputElementKind.TRIGGER else InputElementKind.BUTTON, text.ifEmpty { if (chord.size > 1 && chord.size == bound.size) bound.joinToString("+") { label(it) }.take(80) else label(binding) }, cx, cy, hw.toDouble(), hh.toDouble(), scale,
-                        action, shape, e.optBoolean("toggleSwitch"))
+                    val name = text.ifEmpty {
+                        when {
+                            binding == null -> ""
+                            chord.size > 1 && chord.size == bound.size -> bound.joinToString("+") { label(it) }.take(80)
+                            else -> label(binding)
+                        }
+                    }
+                    val iconId = e.optInt("iconId", 0)
+                    val icon = InputButtonIcons.assetCode(iconId).takeIf { InputButtonIcons.isAssetIcon(it) } ?: 0
+                    place(if (trigger) InputElementKind.TRIGGER else InputElementKind.BUTTON, name, cx, cy, hw.toDouble(), hh.toDouble(), scale,
+                        action, shape, e.optBoolean("toggleSwitch"), icon)
                 }
                 "D_PAD" -> place(InputElementKind.DPAD, text.ifEmpty { "D-pad" }, cx, cy, 7.0, 7.0, scale, directionAction(bindings, InputElementKind.DPAD))
                 "STICK" -> place(InputElementKind.STICK, text.ifEmpty { "Stick" }, cx, cy, 6.0, 6.0, scale, directionAction(bindings, InputElementKind.STICK), shape = InputButtonShape.CIRCLE)
@@ -255,6 +267,7 @@ object WinlatorLayouts {
                     e.put("scale", scaleOf(element, baseW).toDouble())
                     val bound = buttonBindings(action).filter { it != "NONE" }
                     putBindings(e, if (bound.isEmpty()) listOf("NONE") else bound)
+                    if (InputButtonIcons.isAssetIcon(element.icon)) e.put("iconId", InputButtonIcons.assetIndex(element.icon))
                 }
                 InputElementKind.DPAD -> {
                     e.put("type", "D_PAD")

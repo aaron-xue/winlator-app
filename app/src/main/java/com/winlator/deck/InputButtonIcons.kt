@@ -1,9 +1,12 @@
 package com.winlator.deck
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import com.winlator.R
 
@@ -14,7 +17,15 @@ object InputButtonIcons {
     const val STEAM = 1003
     const val QUICK_ACCESS = 1004
 
-    fun has(code: Int): Boolean = code in codes
+    // Legacy .icp iconId selects inputcontrols/icons/<iconId>.png; iconId 0 means text, so asset indices start at 1.
+    const val ICON_BASE = 2000
+    val assetCodes = (1..40).map { ICON_BASE + it }
+
+    fun isAssetIcon(code: Int): Boolean = code in assetCodes
+    fun assetCode(index: Int): Int = ICON_BASE + index
+    fun assetIndex(code: Int): Int = code - ICON_BASE
+
+    fun has(code: Int): Boolean = code in codes || isAssetIcon(code)
 
     private val keyCodes = listOf(28, 14, 15, 57, 42, 54, 29, 97, 125, 103, 108, 105, 106)
     val codes = listOf(MENU, KEYBOARD, STEAM, QUICK_ACCESS) + keyCodes
@@ -24,16 +35,25 @@ object InputButtonIcons {
         KEYBOARD -> context.getString(R.string.drawer_keyboard)
         STEAM -> context.getString(R.string.drawer_steam_menu)
         QUICK_ACCESS -> context.getString(R.string.drawer_open_qam)
-        else -> pcKeyLabel(context, code)
+        else -> if (isAssetIcon(code)) "Icon ${assetIndex(code)}" else pcKeyLabel(context, code)
     }
 
-    fun drawable(context: Context, code: Int): Drawable? = when (code) {
-        MENU -> R.drawable.ic_stat_session
-        KEYBOARD -> R.drawable.ic_bottom_keyboard
-        STEAM -> R.drawable.ic_input_steam
-        QUICK_ACCESS -> R.drawable.ic_input_quick_access
-        else -> null
-    }?.let { context.getDrawable(it)?.mutate() }
+    fun drawable(context: Context, code: Int): Drawable? {
+        val resId = when (code) {
+            MENU -> R.drawable.ic_stat_session
+            KEYBOARD -> R.drawable.ic_bottom_keyboard
+            STEAM -> R.drawable.ic_input_steam
+            QUICK_ACCESS -> R.drawable.ic_input_quick_access
+            else -> 0
+        }
+        if (resId != 0) return context.getDrawable(resId)?.mutate()
+        if (isAssetIcon(code)) return assetBitmap(context, assetIndex(code))?.let { BitmapDrawable(context.resources, it) }
+        return null
+    }
+
+    private fun assetBitmap(context: Context, index: Int): Bitmap? = runCatching {
+        context.assets.open("inputcontrols/icons/$index.png").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
 
     fun draw(canvas: Canvas, code: Int, cx: Float, cy: Float, box: Float, paint: Paint, drawable: Drawable? = null): Boolean {
         if (drawable != null) {
