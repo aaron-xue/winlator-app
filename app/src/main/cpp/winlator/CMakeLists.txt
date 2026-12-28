@@ -3,10 +3,12 @@ cmake_minimum_required(VERSION 3.22.1)
 Project(Winlator)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function-declaration")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2")
 
 include_directories(include)
 
 add_library(winlator SHARED
+            native_content_io.cpp
             src/drawable.c
             src/gpu_image.c
             src/gpu_helper.c
@@ -45,6 +47,7 @@ add_dependencies(winlator winlator_shaders)
 target_compile_definitions(winlator PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
 target_include_directories(winlator PRIVATE
         vk
+        ${xz_SOURCE_DIR}/src/liblzma/api
         ${WINLATOR_GENERATED_DIR})
 target_compile_features(winlator PRIVATE cxx_std_17)
 
@@ -56,4 +59,6 @@ target_link_libraries(winlator
                       vulkan
                       EGL
                       adrenotools
-                      dxbc)
+                      dxbc
+                      libzstd_static
+                      liblzma)

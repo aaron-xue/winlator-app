@@ -17,3 +17,14 @@
 #}
 
 -dontobfuscate
+
+# JNI bridge for native tar/xz/zstd extraction (native_content_io.cpp).
+# The native side looks these up by name via FindClass / GetMethodID, so
+# R8 must not strip them even though the callback is only invoked from C++.
+-keep class com.winlator.core.NativeContentIO {
+    *;
+}
+
+-keep class com.winlator.core.TarCompressorUtils$OnExtractFileListener {
+    *;
+}

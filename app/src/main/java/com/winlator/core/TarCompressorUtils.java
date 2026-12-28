@@ -24,6 +24,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 public abstract class TarCompressorUtils {
@@ -109,10 +110,12 @@ public abstract class TarCompressorUtils {
     }
 
     public static boolean extract(Type type, Context context, String assetFile, File destination, OnExtractFileListener onExtractFileListener) {
+        if (context == null || assetFile == null || destination == null) return false;
+        int nativeType = toNativeType(type);
         try {
-            return extract(type, context.getAssets().open(assetFile), destination, onExtractFileListener);
+            return NativeContentIO.extractAsset(nativeType, context.getAssets(), assetFile, destination, onExtractFileListener);
         }
-        catch (IOException e) {
+        catch (Throwable e) {
             return false;
         }
     }
@@ -122,11 +125,45 @@ public abstract class TarCompressorUtils {
     }
 
     public static boolean extract(Type type, Context context, Uri source, File destination, OnExtractFileListener onExtractFileListener) {
-        if (source == null) return false;
+        if (context == null || source == null || destination == null) return false;
         try {
-            return extract(type, context.getContentResolver().openInputStream(source), destination, onExtractFileListener);
+            String scheme = source.getScheme();
+            if (source.toString().startsWith("/") || scheme == null || scheme.isEmpty() || "file".equalsIgnoreCase(scheme)) {
+                String filePath = source.getPath();
+                if (filePath == null || filePath.isEmpty()) filePath = source.toString();
+                File sourceFile = new File(filePath);
+                if (sourceFile.isFile()) {
+                    return extract(type, sourceFile, destination, onExtractFileListener);
+                }
+            }
+
+            String resolvedPath = null;
+            try {
+                resolvedPath = FileUtils.getFilePathFromUri(source);
+            }
+            catch (Exception ignored) {}
+            if (resolvedPath != null && !resolvedPath.isEmpty()) {
+                File sourceFile = new File(resolvedPath);
+                if (sourceFile.isFile()) {
+                    return extract(type, sourceFile, destination, onExtractFileListener);
+                }
+            }
+
+            File stagedArchive = stageUriArchive(context, source, type);
+            if (stagedArchive == null) return false;
+            try {
+                return extract(type, stagedArchive, destination, onExtractFileListener);
+            }
+            finally {
+                if (!stagedArchive.delete() && stagedArchive.exists()) {
+                    stagedArchive.deleteOnExit();
+                }
+            }
         }
         catch (FileNotFoundException e) {
+            return false;
+        }
+        catch (Throwable e) {
             return false;
         }
     }
@@ -136,50 +173,43 @@ public abstract class TarCompressorUtils {
     }
 
     public static boolean extract(Type type, File source, File destination, OnExtractFileListener onExtractFileListener) {
-        if (source == null || !source.isFile()) return false;
+        if (source == null || destination == null || !source.isFile()) return false;
+        int nativeType = toNativeType(type);
         try {
-            return extract(type, new BufferedInputStream(new FileInputStream(source), StreamUtils.BUFFER_SIZE), destination, onExtractFileListener);
+            return NativeContentIO.extractArchive(nativeType, source, destination, onExtractFileListener);
         }
-        catch (FileNotFoundException e) {
+        catch (Throwable e) {
             return false;
         }
     }
 
-    private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener) {
-        if (source == null) return false;
-        try (InputStream inStream = getCompressorInputStream(type, source);
-             ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
-            TarArchiveEntry entry;
-            while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
-                if (!tar.canReadEntryData(entry)) continue;
-                File file = new File(destination, entry.getName());
+    private static int toNativeType(Type type) {
+        return type == Type.XZ ? NativeContentIO.TYPE_XZ : NativeContentIO.TYPE_ZSTD;
+    }
 
-                if (onExtractFileListener != null) {
-                    file = onExtractFileListener.onExtractFile(file, entry.getSize());
-                    if (file == null) continue;
-                }
+    private static File stageUriArchive(Context context, Uri source, Type type) throws IOException {
+        File stagingDir = new File(context.getCacheDir(), "native-archive-stage");
+        if (!stagingDir.isDirectory() && !stagingDir.mkdirs()) return null;
 
-                if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
-                }
-                else {
-                    if (entry.isSymbolicLink()) {
-                        FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
-                    }
-                    else {
-                        try (BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
-                            if (!StreamUtils.copy(tar, outStream)) return false;
-                        }
-                    }
-                }
-
-                FileUtils.chmod(file, 0771);
+        File stagedArchive = FileUtils.createTempFile(stagingDir, "archive-" + type.name().toLowerCase(Locale.ROOT));
+        try (InputStream inputStream = context.getContentResolver().openInputStream(source)) {
+            if (inputStream == null) {
+                stagedArchive.delete();
+                return null;
             }
-            return true;
+            try (BufferedInputStream inStream = new BufferedInputStream(inputStream, StreamUtils.BUFFER_SIZE);
+                 BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(stagedArchive), StreamUtils.BUFFER_SIZE)) {
+                if (!StreamUtils.copy(inStream, outStream)) {
+                    stagedArchive.delete();
+                    return null;
+                }
+            }
         }
         catch (IOException e) {
-            return false;
+            stagedArchive.delete();
+            throw e;
         }
+        return stagedArchive;
     }
 
     public static long getContentLength(Type type, Context context, String assetFile, File destination) {

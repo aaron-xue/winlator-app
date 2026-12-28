@@ -1,5 +1,54 @@
 cmake_minimum_required(VERSION 3.22.1)
 
+# Optimization is build-type specific. Release favours speed via -O3 + ThinLTO
+# and function/data section garbage collection (mirrors WinNative). Debug keeps
+# the existing -O2 baseline that winlator/CMakeLists.txt sets for its C sources.
+set(CMAKE_C_FLAGS_RELEASE   "${CMAKE_C_FLAGS_RELEASE}   -O3 -ffunction-sections -fdata-sections -flto=thin")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -ffunction-sections -fdata-sections -flto=thin")
+
+# Linker-side ThinLTO + section GC only for Release. CMAKE_SHARED_LINKER_FLAGS
+# (16 KB page alignment) is supplied by AGP and left untouched.
+set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE} -flto=thin -Wl,--gc-sections")
+
+include(FetchContent)
+
+# Zstandard is used by winlator/native_content_io.cpp for .tzst extraction.
+FetchContent_Declare(
+    zstd
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG        v1.5.6
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  build/cmake
+)
+set(ZSTD_BUILD_STATIC    ON  CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_SHARED    OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_PROGRAMS  OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
+set(ZSTD_LEGACY_SUPPORT  OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(zstd)
+# Hot decompression loop: keep libzstd_static at -O2 even in Debug. The Debug
+# default is -O0, which makes .tzst extraction unusably slow.
+target_compile_options(libzstd_static PRIVATE $<$<CONFIG:Debug>:-O2>)
+
+# liblzma (xz): XZ decoder used by winlator/native_content_io.cpp for .txz extraction.
+FetchContent_Declare(
+    xz
+    GIT_REPOSITORY https://github.com/tukaani-project/xz.git
+    GIT_TAG        v5.4.6
+    GIT_SHALLOW    TRUE
+)
+FetchContent_GetProperties(xz)
+if(NOT xz_POPULATED)
+    FetchContent_Populate(xz)
+    set(_winlator_saved_bsl "${BUILD_SHARED_LIBS}")
+    set(BUILD_SHARED_LIBS OFF)
+    add_subdirectory(${xz_SOURCE_DIR} ${xz_BINARY_DIR} EXCLUDE_FROM_ALL)
+    set(BUILD_SHARED_LIBS "${_winlator_saved_bsl}")
+endif()
+# Hot decompression loop: keep liblzma at -O2 even in Debug (default -O0 is far
+# too slow for .txz extraction).
+target_compile_options(liblzma PRIVATE $<$<CONFIG:Debug>:-O2>)
+
 # ----------------------------------------------------------------------------
 # SPIR-V shader compilation
 # Each .glsl is compiled by glslc (shipped with the NDK) into a .spv binary,
