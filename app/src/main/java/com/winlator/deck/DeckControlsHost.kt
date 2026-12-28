@@ -32,16 +32,15 @@ class DeckControlsHost(context: Context, private val xServer: XServer, fakeInput
         val layout = imported?.first
         router.setProfile(buildProfile(imported?.second))
         view.updateLayout(layout)
-        applyTheme()
+        applyTheme(layout?.theme)
         view.visibility = if (layout == null) View.GONE else View.VISIBLE
     }
 
-    /** Re-applies the persisted theme palette to the rendered controls. */
-    fun applyTheme() {
-        Themes.loadGradient(view.context)
-        val p = Themes.current(view.context)
-        view.applyTheme(p.primary.toArgb(), p.onPrimary.toArgb(), p.background.toArgb(), p.line.toArgb(),
-            p.onBackground.toArgb(), p.onSurfaceVariant.toArgb(), p.surfaceVariant.toArgb(), p.line2.toArgb())
+    /** Applies the profile's own theme (or the global fallback) to the rendered controls. */
+    fun applyTheme(themeId: String? = null) {
+        val p = themeId?.let { Themes.paletteFor(view.context, it) } ?: Themes.current(view.context)
+        view.applyTheme(p.primary.toArgb(), p.onPrimary.toArgb(), p.surface.toArgb(), p.line.toArgb(),
+            p.onBackground.toArgb(), p.onSurfaceVariant.toArgb(), p.surfaceVariant.toArgb(), p.line2.toArgb(), p.background.toArgb())
     }
 
     /** Routes the virtual gamepad state back through Winlator's native gamepad UDP path. */

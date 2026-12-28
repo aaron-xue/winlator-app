@@ -82,7 +82,7 @@ internal object InputLayoutFile {
         }
         if (elements.length() == 0) return null
         return JSONObject().put("id", 0).put("name", layout.name).put("cursorSpeed", 1.5).put("elements", elements)
-            .apply { if (portraitOnly) put(PORTRAIT, true) }.toString()
+            .apply { if (portraitOnly) put(PORTRAIT, true); if (!layout.theme.isNullOrBlank()) put("deckTheme", layout.theme) }.toString()
     }
 
     fun parse(raw: String, width: Int, density: Float): List<LegacyScreenKey>? {
@@ -133,8 +133,9 @@ internal object InputLayoutFile {
         val keys = parse(raw, width, density)?.takeIf { it.isNotEmpty() } ?: return null
         val converted = runCatching { LegacyScreenKeyMigration.convert(context, keys, width, height, density) }.getOrNull() ?: return null
         val name = runCatching { JSONObject(raw).optString("name") }.getOrNull().orEmpty().trim().take(80).ifEmpty { fallbackName.trim().take(80) }
+        val theme = runCatching { JSONObject(raw).optString("deckTheme").trim().takeIf { it.isNotEmpty() } }.getOrNull()
         val layout = SavedInputLayout(id, name, converted.map { it.first }, style = style, screen = screen,
-            aspect = (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceIn(.05f, 20f))
+            aspect = (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceIn(.05f, 20f), theme = theme)
         return layout to SavedInputBindings(newInputId(), name, false, id, elements = converted.associate { it.first.id to it.second })
     }
 }

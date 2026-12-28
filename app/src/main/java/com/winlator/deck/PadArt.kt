@@ -371,22 +371,39 @@ internal class PadArt(context: Context) {
 
     companion object {
         const val VISUAL = .72f
-        val ACCENT = Color.rgb(0x1A, 0x9F, 0xFF)
-        val ON_ACCENT = Color.rgb(0x03, 0x11, 0x1F)
-        val INK = Color.rgb(0xF4, 0xF7, 0xFB)
-        val INK_SOFT = Color.argb(209, 0xF4, 0xF7, 0xFB)
-        private val BODY = Color.argb(133, 14, 16, 20)
-        private val PRESSED = Color.argb(235, 0x1A, 0x9F, 0xFF)
+        var ACCENT = Color.rgb(0x1A, 0x9F, 0xFF)
+        var ON_ACCENT = Color.rgb(0x03, 0x11, 0x1F)
+        var INK = Color.rgb(0xF4, 0xF7, 0xFB)
+        var INK_SOFT = Color.argb(209, 0xF4, 0xF7, 0xFB)
+        private var BODY = Color.argb(133, 14, 16, 20)
+        private var PRESSED = Color.argb(235, 0x1A, 0x9F, 0xFF)
         private val SHINE = Color.argb(43, 255, 255, 255)
         private val EDGE = Color.argb(77, 255, 255, 255)
         private val EDGE_PRESSED = Color.argb(140, 255, 255, 255)
         private val SHADOW = Color.argb(97, 0, 0, 0)
-        private val WELL_IN = Color.argb(140, 5, 7, 10)
-        private val WELL_OUT = Color.argb(71, 14, 16, 20)
-        private val GLOW = Color.argb(140, 0x1A, 0x9F, 0xFF)
+        private var WELL_IN = Color.argb(140, 5, 7, 10)
+        private var WELL_OUT = Color.argb(71, 14, 16, 20)
+        private var GLOW = Color.argb(140, 0x1A, 0x9F, 0xFF)
         private val LETTER_COLORS = mapOf(InputControl.A to Color.rgb(0x5C, 0xCB, 0x5F), InputControl.B to Color.rgb(0xF0, 0x50, 0x4A),
             InputControl.X to Color.rgb(0x4C, 0x9B, 0xF0), InputControl.Y to Color.rgb(0xF5, 0xC0, 0x2E))
         private val SYMBOL_COLORS = mapOf(InputControl.A to Color.rgb(0x8D, 0xB4, 0xF2), InputControl.B to Color.rgb(0xF2, 0x61, 0x6B),
             InputControl.X to Color.rgb(0xEE, 0x93, 0xD6), InputControl.Y to Color.rgb(0x45, 0xCB, 0xAA))
+
+        /** Rebuilds the glass-material palette from the active theme so native controls follow the Compose theme. */
+        @Suppress("UNUSED_PARAMETER")
+        fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int, background: Int) {
+            ACCENT = accent
+            ON_ACCENT = onAccent
+            INK = text
+            INK_SOFT = (text and 0x00FFFFFF) or (209 shl 24)
+            BODY = (surface and 0x00FFFFFF) or (133 shl 24)
+            PRESSED = (accent and 0x00FFFFFF) or (235 shl 24)
+            GLOW = (accent and 0x00FFFFFF) or (140 shl 24)
+            WELL_IN = shade(background, 140, .55f)
+            WELL_OUT = (surface and 0x00FFFFFF) or (71 shl 24)
+        }
+
+        private fun shade(tint: Int, alpha: Int, f: Float) =
+            Color.argb(alpha, (Color.red(tint) * f).toInt(), (Color.green(tint) * f).toInt(), (Color.blue(tint) * f).toInt())
     }
 }

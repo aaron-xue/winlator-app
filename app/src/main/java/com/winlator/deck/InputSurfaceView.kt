@@ -212,8 +212,9 @@ class InputSurfaceView(
     }
 
     /** Rebuilds the rendered controls with the active theme palette so color changes apply immediately. */
-    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int, background: Int) {
         InputSurfaceView.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
+        PadArt.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2, background)
         elementSources.forEach { it.close() }
         elementSources.clear()
         owners.clear()

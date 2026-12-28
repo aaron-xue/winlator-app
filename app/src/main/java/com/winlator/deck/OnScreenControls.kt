@@ -97,7 +97,7 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
 
     private fun refreshAppearance() {
         val style = layout?.style ?: InputSurfaceStyle()
-        val artwork = PadKit.forOverlay(context, layout)
+        val artwork = PadKit.forArtwork(context, layout)
         surface.updateStyle(style, artwork)
         quickToggle.tint = style.tint.takeUnless { artwork != null }
         quickToggle.alpha = style.opacity / 100f
@@ -110,8 +110,8 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
     fun reload() { releaseAll(); placements.clear(); render() }
 
     /** Re-applies the active theme palette to the rendered controls and quick toggle. */
-    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
-        this.surface.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int, background: Int) {
+        this.surface.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2, background)
         quickToggle.invalidate()
     }
 

@@ -45,7 +45,7 @@ internal enum class PadKit(val face: FaceGlyphs, val dpad: DpadStyle, val stick:
         else -> label(control)
     }
 
-    fun native(element: InputSurfaceElement) = element.id == "legacy:${element.control.id}" && element.icon == 0 &&
+    fun native(element: InputSurfaceElement) = element.control.isPad && element.icon == 0 &&
         (element.name == element.control.label || element.name == name(element.control))
 
     fun artwork(element: InputSurfaceElement) = element.image.isEmpty() && element.showLabel &&
@@ -53,14 +53,23 @@ internal enum class PadKit(val face: FaceGlyphs, val dpad: DpadStyle, val stick:
 
     companion object {
         fun forOverlay(context: Context, layout: SavedInputLayout?): PadKit? =
-            if (layout?.overlay != true) null else when (SessionPrefs.steamController(context)) {
-                SessionPrefs.CONTROLLER_DECK -> STEAM_DECK
-                SessionPrefs.CONTROLLER_STEAM -> STEAM_CONTROLLER
-                SessionPrefs.CONTROLLER_SWITCH_PRO -> SWITCH_PRO
-                SessionPrefs.CONTROLLER_XBOX360 -> XBOX
-                SessionPrefs.CONTROLLER_DS4 -> DUALSHOCK
-                SessionPrefs.CONTROLLER_DUALSENSE -> DUALSENSE
-                else -> null
-            }
+            if (layout?.overlay != true) null else controller(context)
+
+        /** The glass artwork for a layout: the overlay's controller, or the gamepad built from an editable layout. */
+        fun forArtwork(context: Context, layout: SavedInputLayout?): PadKit? =
+            forOverlay(context, layout) ?: layout?.takeIf { it.elements.any(::gamepad) }?.let { controller(context) ?: STEAM_DECK }
+
+        private fun controller(context: Context): PadKit? = when (SessionPrefs.steamController(context)) {
+            SessionPrefs.CONTROLLER_DECK -> STEAM_DECK
+            SessionPrefs.CONTROLLER_STEAM -> STEAM_CONTROLLER
+            SessionPrefs.CONTROLLER_SWITCH_PRO -> SWITCH_PRO
+            SessionPrefs.CONTROLLER_XBOX360 -> XBOX
+            SessionPrefs.CONTROLLER_DS4 -> DUALSHOCK
+            SessionPrefs.CONTROLLER_DUALSENSE -> DUALSENSE
+            else -> null
+        }
+
+        private fun gamepad(element: InputSurfaceElement) =
+            element.kind == InputElementKind.STICK || element.kind == InputElementKind.TRIGGER
     }
 }

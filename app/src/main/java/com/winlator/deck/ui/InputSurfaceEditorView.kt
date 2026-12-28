@@ -74,14 +74,14 @@ internal class InputSurfaceEditorView(context: Context) : FrameLayout(context) {
         addView(preview, LayoutParams(-1, -1))
     }
 
-    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int) {
+    fun applyTheme(accent: Int, onAccent: Int, surface: Int, line: Int, text: Int, onSurfaceVariant: Int, surfaceVariant: Int, line2: Int, background: Int) {
         accentColor = accent
-        canvasColor = surface
-        preview.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2)
+        canvasColor = background
+        preview.applyTheme(accent, onAccent, surface, line, text, onSurfaceVariant, surfaceVariant, line2, background)
     }
 
     private fun updatePreviewStyle() {
-        preview.updateStyle(style, PadKit.forOverlay(context, sourceLayout))
+        preview.updateStyle(style, PadKit.forArtwork(context, sourceLayout))
     }
 
     private var safe = Rect()

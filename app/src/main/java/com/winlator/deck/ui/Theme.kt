@@ -202,6 +202,12 @@ object Themes {
         return byId(id)
     }
 
+    /** Resolves a specific theme id to its palette, loading RGB state when the id depends on it. */
+    fun paletteFor(context: Context, id: String): Palette {
+        if (id == GRADIENT || id == INNER_GAMER || id == TRUE_BLACK || id == CUSTOM) loadGradient(context)
+        return byId(id)
+    }
+
     val all: List<Palette> = listOf(
         Palette(
             GRAPHITE, R.string.theme_graphite, R.string.theme_graphite_detail,
@@ -257,6 +263,23 @@ object Themes {
 }
 
 val LocalPalette = staticCompositionLocalOf { Themes.byId(Themes.GRAPHITE) }
+val LocalDeckPalette = staticCompositionLocalOf { Themes.byId(Themes.GRAPHITE) }
+
+fun appPalette(dark: Boolean): Palette = if (dark) Palette(
+    "app_dark", R.string.theme_graphite, R.string.theme_graphite_detail,
+    background = Color(0xFF11111C), surface = Color(0xFF1C1C2A), surfaceVariant = Color(0xFF21212A),
+    line = Color(0xFF2A2A3A), line2 = Color(0xFF21212A),
+    onBackground = Color(0xFFF0F4FF), onSurfaceVariant = Color(0xFF9CB0C7),
+    primary = Color(0xFF1A9FFF), primary2 = Color(0xFF29B6F6), onPrimary = Color(0xFFFFFFFF), signal = Color(0xFF1A9FFF),
+    good = Color(0xFF4CD37F), error = Color(0xFFFF6B6B),
+) else Palette(
+    "app_light", R.string.theme_graphite, R.string.theme_graphite_detail,
+    background = Color(0xFFF4F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE3E8EE),
+    line = Color(0xFFC4CDD6), line2 = Color(0xFFE3E8EE),
+    onBackground = Color(0xFF1A1C1E), onSurfaceVariant = Color(0xFF5F6B76),
+    primary = Color(0xFF0288D1), primary2 = Color(0xFF039BE5), onPrimary = Color(0xFFFFFFFF), signal = Color(0xFF0288D1),
+    good = Color(0xFF248548), error = Color(0xFFE53935),
+)
 
 val Palette.onSignal: Color get() = if (signal.luminance() > 0.18f) Color(0xFF03111F) else Color.White
 
@@ -265,6 +288,22 @@ internal val LocalFrost = staticCompositionLocalOf<Any?> { null }
 
 @Composable
 fun DeckTheme(theme: String? = null, content: @Composable () -> Unit) {
+    DeckThemePalette(rememberDeckPalette(theme), content)
+}
+
+@Composable
+fun DeckPalette(theme: String? = null, content: @Composable () -> Unit) {
+    val palette = rememberDeckPalette(theme)
+    CompositionLocalProvider(
+        LocalPalette provides palette,
+        LocalDeckPalette provides palette,
+        LocalSolidPalette provides null,
+        LocalFrost provides null,
+    ) { content() }
+}
+
+@Composable
+private fun rememberDeckPalette(theme: String?): Palette {
     val context = LocalContext.current
     remember(context) { Themes.loadGradient(context) }
     val id = theme ?: SessionPrefs.theme(context)
@@ -273,12 +312,11 @@ fun DeckTheme(theme: String? = null, content: @Composable () -> Unit) {
         id == Themes.CUSTOM && Themes.customRgbEnabled -> AnimatedThemeHue(Themes.rgbSpeed, "customThemeRgb")
         else -> null
     }
-    val palette = when (id) {
+    return when (id) {
         Themes.INNER_GAMER -> Themes.innerGamer(animatedHue ?: Themes.rgbHue)
         Themes.CUSTOM -> if (Themes.customRgbEnabled) Themes.customRgb(animatedHue ?: Themes.rgbHue) else Themes.byId(id)
         else -> Themes.byId(id)
     }
-    DeckThemePalette(palette, content)
 }
 
 @Composable
@@ -305,6 +343,7 @@ private fun AnimatedThemeHue(speed: Int, label: String): Float = key(speed) {
 private fun DeckThemePalette(solid: Palette, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalPalette provides solid,
+        LocalDeckPalette provides solid,
         LocalSolidPalette provides null,
         LocalFrost provides null,
     ) {
@@ -314,7 +353,7 @@ private fun DeckThemePalette(solid: Palette, content: @Composable () -> Unit) {
     }
 }
 
-private fun Palette.scheme() = darkColorScheme(
+internal fun Palette.scheme() = darkColorScheme(
     primary = primary, onPrimary = onPrimary, secondary = onSurfaceVariant,
     background = background, onBackground = onBackground,
     surface = surface, onSurface = onBackground,

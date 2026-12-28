@@ -117,7 +117,8 @@ object WinlatorLayouts {
             shape: InputButtonShape = InputButtonShape.ROUNDED, toggle: Boolean = false) {
             // Too many controls fails the import instead of leaving some out.
             require(elements.size < 64)
-            val element = InputSurfaceElement(kind.control, x, y, w, h, newInputId(), kind, name.ifBlank { "?" }.take(80),
+            val control = (action as? InputAction.Native)?.target ?: kind.control
+            val element = InputSurfaceElement(control, x, y, w, h, newInputId(), kind, name.ifBlank { "?" }.take(80),
                 toggle = toggle && (kind == InputElementKind.BUTTON || kind == InputElementKind.TRIGGER), buttonShape = shape).bounded()
             elements += element
             actions[element.id] = action.takeIf { it.validFor(element) } ?: InputAction.Disabled
@@ -187,7 +188,8 @@ object WinlatorLayouts {
         }
         require(elements.isNotEmpty())
         val name = doc.optString("name").trim().take(80).ifEmpty { fallbackName.trim().take(80) }.ifEmpty { "Winlator" }
-        val layout = SavedInputLayout(id, name, elements, screen = screen, aspect = aspect)
+        val theme = doc.optString("deckTheme").trim().takeIf { it.isNotEmpty() }
+        val layout = SavedInputLayout(id, name, elements, screen = screen, aspect = aspect, style = InputSurfaceStyle(tint = null), theme = theme)
         layout to SavedInputBindings(bindingsId, name, false, id, elements = actions)
     }.getOrNull()
 
@@ -275,6 +277,7 @@ object WinlatorLayouts {
             arr.put(e)
         }
         doc.put("elements", arr)
+        if (!layout.theme.isNullOrBlank()) doc.put("deckTheme", layout.theme)
         return doc.toString(2)
     }
 

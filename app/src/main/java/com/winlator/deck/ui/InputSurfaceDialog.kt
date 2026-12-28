@@ -64,7 +64,8 @@ private class GamepadScaler(private val context: android.content.Context, val wi
 }
 
 private class SurfaceDraft(val layout: SavedInputLayout, val preset: SavedInputBindings, val defaults: List<InputSurfaceElement>? = null,
-    private val defaultsFrame: Float = 0f, private var gamepad: GamepadScaler? = null, snap: Boolean = true) {
+    private val defaultsFrame: Float = 0f, private var gamepad: GamepadScaler? = null, snap: Boolean = true,
+    private val initialTheme: String? = null) {
     val hasGamepad get() = gamepad != null
     val gamepadFrame get() = gamepad?.let { it.width to it.height }
     var elements by mutableStateOf(layout.elements)
@@ -81,6 +82,7 @@ private class SurfaceDraft(val layout: SavedInputLayout, val preset: SavedInputB
     var properties by mutableStateOf(false)
     var clickProperties by mutableStateOf(false)
     var theming by mutableStateOf(false)
+    var theme by mutableStateOf(initialTheme)
     var history by mutableStateOf<List<SurfaceSnapshot>>(emptyList())
     var canvas by mutableStateOf(IntSize.Zero)
     var layoutScale by mutableFloatStateOf(layout.scale)
@@ -108,7 +110,7 @@ private class SurfaceDraft(val layout: SavedInputLayout, val preset: SavedInputB
     }
     val element get() = elements.firstOrNull { it.id == selected } ?: shown.firstOrNull { it.id == selected }
     val dirty get() = elements != layout.elements || actions != preset.elements || clicks != preset.clicks || layoutScale != layout.scale ||
-        aspect != layout.aspect || hidden != layout.style.hidden
+        aspect != layout.aspect || hidden != layout.style.hidden || theme != initialTheme
     private var lastAssigned: String? = null
     fun checkpoint() { lastAssigned = null; history = (history + SurfaceSnapshot(elements, actions, clicks, layoutScale, aspect, hidden, gamepad)).takeLast(40) }
     fun undo() {
@@ -265,7 +267,7 @@ internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBi
             val (w, h) = OnScreenLayout.generatedSize(context, layout, metrics.widthPixels, metrics.heightPixels) ?: (metrics.widthPixels to metrics.heightPixels)
             GamepadScaler(display, w, h, layout)
         }
-        SurfaceDraft(layout, bindings, null, 0f, gamepad, ControllerPrefs.snap(context))
+        SurfaceDraft(layout, bindings, null, 0f, gamepad, ControllerPrefs.snap(context), layout.theme)
             .also { it.grid = ControllerPrefs.editorGrid(context); it.selected = initialSelection }
     }
     var discard by remember { mutableStateOf(false) }
@@ -281,7 +283,7 @@ internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBi
             val named = draft.elements.map { e -> if (e.name.isNotBlank()) e
                 else e.copy(name = layout.elements.firstOrNull { it.id == e.id }?.name?.takeIf { it.isNotBlank() } ?: e.control.label) }
             val framed = OnScreenLayout.withFrame(context, layout, named, draft.aspect, draft.layoutScale, draft.gamepadFrame)
-            onSave(framed.copy(style = framed.style.copy(hidden = draft.hidden)), bindings.copy(
+            onSave(framed.copy(theme = draft.theme, style = framed.style.copy(hidden = draft.hidden)), bindings.copy(
                 elements = draft.actions.filterKeys { id -> draft.elements.any { it.id == id } },
                 clicks = draft.clicks.filterKeys { id -> draft.elements.any { it.id == id && it.hasClick } },
             ))
@@ -344,10 +346,10 @@ internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBi
         confirmButton = { PadTextButton(onClick = { failure = null }) { Text(stringResource(R.string.common_ok)) } }) }
     if (draft.theming) AlertDialog(onDismissRequest = { draft.theming = false }, title = { Text(stringResource(R.string.theme)) },
         confirmButton = {}, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            val current = SessionPrefs.theme(context)
+            val current = draft.theme ?: SessionPrefs.theme(context)
             for (palette in Themes.all) {
                 PadTextButton(onClick = {
-                    SessionPrefs.setTheme(context, palette.id)
+                    draft.theme = palette.id
                     onThemeSelected(palette.id)
                     draft.theming = false
                 }) {
@@ -363,14 +365,14 @@ internal fun InputSurfaceDialog(layout: SavedInputLayout, bindings: SavedInputBi
 
 @Composable
 private fun SurfaceCanvas(draft: SurfaceDraft, transparent: Boolean = false, modifier: Modifier = Modifier.fillMaxSize()) {
-    val palette = LocalPalette.current
+    val palette = LocalDeckPalette.current
     val appliedTheme = remember { mutableStateOf<String?>(null) }
     AndroidView(factory = { InputSurfaceEditorView(it) }, modifier = modifier.testTag("input-layout-canvas"),
         update = { view ->
             if (appliedTheme.value != palette.id) {
                 appliedTheme.value = palette.id
-                view.applyTheme(palette.primary.toArgb(), palette.onPrimary.toArgb(), palette.background.toArgb(), palette.line.toArgb(),
-                    palette.onBackground.toArgb(), palette.onSurfaceVariant.toArgb(), palette.surfaceVariant.toArgb(), palette.line2.toArgb())
+                view.applyTheme(palette.primary.toArgb(), palette.onPrimary.toArgb(), palette.surface.toArgb(), palette.line.toArgb(),
+                    palette.onBackground.toArgb(), palette.onSurfaceVariant.toArgb(), palette.surfaceVariant.toArgb(), palette.line2.toArgb(), palette.background.toArgb())
             }
             view.setBackgroundColor(if (transparent) android.graphics.Color.TRANSPARENT else view.canvasColor)
             view.style = draft.layout.style.copy(hidden = emptySet()); view.sourceLayout = draft.layout.copy(scale = draft.layoutScale); view.aspect = draft.aspect; view.elements = draft.elements; view.selected = draft.selected; view.snap = draft.snap
