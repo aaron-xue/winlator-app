@@ -8,11 +8,13 @@
 #include "gl_texture.h"
 #include "mat4.h"
 #include "vec3.h"
+#include "vec4.h"
 #include "compressed_texture.h"
 #include "gl_buffer.h"
 #include "gl_client_state.h"
 #include "gl_query.h"
 #include "gl_color_swap.h"
+#include "stencil_two_side.h"
 
 #define MODEL_VIEW_MATRIX_INDEX 0
 #define PROJECTION_MATRIX_INDEX 1
@@ -34,7 +36,7 @@ typedef struct GLMaterial {
     float diffuse[3];
     float specular[4];
     float emission[3];
-    float alpha; // alpha of the diffuse color, becomes the alpha of the lit color
+    float alpha;
 } GLMaterial;
 
 typedef struct Mesh {
@@ -72,6 +74,13 @@ typedef struct TexEnv {
     GLint operandRGBA[4];
     GLfloat lodBias;
 } TexEnv;
+
+typedef struct TexGen {
+    GLenum mode;
+    float objectPlane[4];
+    float eyePlane[4];
+    bool enabled;
+} TexGen;
 
 typedef struct PixelReadCache {
     GLuint framebuffer;
@@ -128,6 +137,7 @@ typedef struct GLState {
     float normal[3];
     float texCoords[MAX_TEXTURES][4];
     TexEnv texEnv[MAX_TEXTURES];
+    TexGen texGen[MAX_TEXTURES][3];
     uint8_t enabledTextures[MAX_TEXTURES];
     bool enabledARBPrograms[2];
 
@@ -168,6 +178,7 @@ typedef struct GLRenderer {
     ShaderMaterial* activeMaterial;
 
     GLColorSwap* colorSwap;
+    StencilTwoSide stencilTwoSide;
 } GLRenderer;
 
 extern void GLRenderer_initOnEGLContext(GLRenderer* renderer);
@@ -185,7 +196,10 @@ extern void GLRenderer_setCapabilityState(GLRenderer* renderer, GLenum cap, bool
 extern void GLRenderer_setMaterialParams(GLRenderer* renderer, GLenum face, GLenum pname, void* params);
 extern void GLRenderer_setLightParams(GLRenderer* renderer, GLenum id, GLenum pname, void* params);
 extern void GLRenderer_setLightModelParams(GLRenderer* renderer, GLenum pname, GLfloat* params);
-extern void GLRenderer_setTexEnvParams(GLRenderer* renderer, GLenum target, GLenum pname, float* params);
+extern void GLRenderer_setTexEnvParams(GLRenderer* renderer, GLenum target, GLenum pname, GLfloat* params);
+extern void GLRenderer_getTexEnvParams(GLRenderer* renderer, GLenum target, GLenum pname, GLfloat* params);
+extern void GLRenderer_setTexGenParams(GLRenderer* renderer, GLenum coord, GLenum pname, GLfloat* params);
+extern void GLRenderer_getTexGenParams(GLRenderer* renderer, GLenum coord, GLenum pname, GLfloat* params);
 extern void GLRenderer_setFogParams(GLRenderer* renderer, GLenum pname, GLfloat* params);
 extern void GLRenderer_setPointParams(GLRenderer* renderer, GLenum pname, void* params);
 extern void GLRenderer_destroy(GLRenderer* renderer);
