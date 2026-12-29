@@ -119,10 +119,12 @@ abstract class XServerDrawerInputControlsHandler {
     open fun isRelativeMouseMovement(): Boolean = false
     open fun isMoveCursorToTouchpoint(): Boolean = false
     open fun isShowTouchscreenControls(): Boolean = false
+    open fun isSimTouchScreen(): Boolean = false
     open fun onProfileSelected(index: Int) {}
     open fun onRelativeMouseMovementChanged(enabled: Boolean) {}
     open fun onMoveCursorToTouchpointChanged(enabled: Boolean) {}
     open fun onShowTouchscreenControlsChanged(enabled: Boolean) {}
+    open fun onSimTouchScreenChanged(enabled: Boolean) {}
     open fun onSettingsClick() {}
 }
 
@@ -317,6 +319,7 @@ private fun XServerDrawerContent(
     var inputRelativeMouse by remember { mutableStateOf(false) }
     var inputMoveCursorToTouchpoint by remember { mutableStateOf(false) }
     var inputShowTouch by remember { mutableStateOf(false) }
+    var inputSimTouch by remember { mutableStateOf(false) }
 
     var screenProfiles by remember { mutableStateOf(listOf<String>()) }
     var screenSelectedIndex by remember { mutableStateOf(0) }
@@ -344,6 +347,7 @@ private fun XServerDrawerContent(
             inputRelativeMouse = inputControlsHandler.isRelativeMouseMovement()
             inputMoveCursorToTouchpoint = inputControlsHandler.isMoveCursorToTouchpoint()
             inputShowTouch = inputControlsHandler.isShowTouchscreenControls()
+            inputSimTouch = inputControlsHandler.isSimTouchScreen()
         }
     }
 
@@ -428,6 +432,7 @@ private fun XServerDrawerContent(
                                     relativeMouseMovement = inputRelativeMouse,
                                     moveCursorToTouchpoint = inputMoveCursorToTouchpoint,
                                     showTouchscreenControls = inputShowTouch,
+                                    simTouchScreen = inputSimTouch,
                                     onProfileSelected = { index ->
                                         inputSelectedIndex = index
                                         inputControlsHandler.onProfileSelected(index)
@@ -443,6 +448,10 @@ private fun XServerDrawerContent(
                                     onShowTouchscreenControlsChanged = { enabled ->
                                         inputShowTouch = enabled
                                         inputControlsHandler.onShowTouchscreenControlsChanged(enabled)
+                                    },
+                                    onSimTouchScreenChanged = { enabled ->
+                                        inputSimTouch = enabled
+                                        inputControlsHandler.onSimTouchScreenChanged(enabled)
                                     },
                                     onSettingsClick = { inputControlsHandler.onSettingsClick() },
                                     modifier =
@@ -1056,10 +1065,12 @@ private fun InputControlsPaneContent(
     relativeMouseMovement: Boolean,
     moveCursorToTouchpoint: Boolean,
     showTouchscreenControls: Boolean,
+    simTouchScreen: Boolean,
     onProfileSelected: (Int) -> Unit,
     onRelativeMouseMovementChanged: (Boolean) -> Unit,
     onMoveCursorToTouchpointChanged: (Boolean) -> Unit,
     onShowTouchscreenControlsChanged: (Boolean) -> Unit,
+    onSimTouchScreenChanged: (Boolean) -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1092,6 +1103,11 @@ private fun InputControlsPaneContent(
             label = context.getString(R.string.move_cursor_to_touchpoint),
             checked = moveCursorToTouchpoint,
             onCheckedChange = onMoveCursorToTouchpointChanged,
+        )
+        InputControlsToggleRow(
+            label = context.getString(R.string.simulate_touch_screen),
+            checked = simTouchScreen,
+            onCheckedChange = onSimTouchScreenChanged,
         )
     }
 }

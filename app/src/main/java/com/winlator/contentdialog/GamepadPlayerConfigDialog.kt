@@ -46,8 +46,7 @@ class GamepadPlayerConfigDialog(
         else {
             if (manager == null) manager = InputControlsManager(context)
             for (profile in manager!!.getProfiles()) {
-                profile.loadElements(null)
-                if (profile.isVirtualGamepad) items.add(profile.name)
+                items.add(profile.name)
             }
         }
         return items

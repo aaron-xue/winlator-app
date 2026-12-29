@@ -298,6 +298,9 @@ class ShortcutSettingsDialog(
             )
         }
 
+        // Simulate touch screen
+        var simTouchScreen by remember { mutableStateOf(shortcut.getExtra("simTouchScreen", "0") == "1") }
+
         // Force fullscreen
         var forceFullscreen by remember { mutableStateOf(shortcut.getExtra("forceFullscreen", "0") == "1") }
 
@@ -429,6 +432,8 @@ class ShortcutSettingsDialog(
 
             val moveCursorToTouchpointDefault = MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
             shortcut.putExtra("moveCursorToTouchpoint", if (moveCursorToTouchpoint != moveCursorToTouchpointDefault) (if (moveCursorToTouchpoint) "1" else "0") else null)
+
+            shortcut.putExtra("simTouchScreen", if (simTouchScreen) "1" else null)
 
             shortcut.saveData()
             if (shortcut.name != enteredName && enteredName.isNotEmpty()) renameShortcut(enteredName)
@@ -768,6 +773,12 @@ class ShortcutSettingsDialog(
                                             text = context.getString(R.string.move_cursor_to_touchpoint),
                                             checked = moveCursorToTouchpoint,
                                             onCheckedChange = { moveCursorToTouchpoint = it },
+                                            rowClickable = true,
+                                        )
+                                        WinlatorCheckBoxRow(
+                                            text = context.getString(R.string.simulate_touch_screen),
+                                            checked = simTouchScreen,
+                                            onCheckedChange = { simTouchScreen = it },
                                             rowClickable = true,
                                         )
                                     }

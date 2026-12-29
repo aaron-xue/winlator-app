@@ -253,6 +253,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 }
 
                 @Override
+                public boolean isSimTouchScreen() {
+                    return touchpadView.isSimTouchScreen();
+                }
+
+                @Override
                 public void onProfileSelected(int index) {
                     if (index > 0) showInputControls(inputControlsManager.getProfiles(true).get(index - 1));
                     else hideInputControls();
@@ -271,6 +276,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 @Override
                 public void onShowTouchscreenControlsChanged(boolean enabled) {
                     inputControlsView.setShowTouchscreenControls(enabled);
+                }
+
+                @Override
+                public void onSimTouchScreenChanged(boolean enabled) {
+                    touchpadView.setSimTouchScreen(enabled);
                 }
 
                 @Override
