@@ -2,7 +2,6 @@ package com.winlator.core;
 
 import android.app.Activity;
 import android.content.Context;
-import android.net.Uri;
 
 import com.winlator.MainActivity;
 import com.winlator.R;
@@ -77,12 +76,12 @@ public abstract class WineInstaller {
         }));
     }
 
-    public static void extractWineFileForInstallAsync(Context context, Uri uri, Callback<File> callback) {
+    public static void extractWineFileForInstallAsync(Context context, String filePath, Callback<File> callback) {
         Executors.newSingleThreadExecutor().execute(() -> {
             File destination = new File(RootFS.find(context).getInstalledWineDir(), "/preinstall/wine");
             FileUtils.delete(destination);
             destination.mkdirs();
-            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, context, uri, destination);
+            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, new File(filePath), destination);
             if (!success) FileUtils.delete(destination);
             if (callback != null) callback.call(success ? destination : null);
         });

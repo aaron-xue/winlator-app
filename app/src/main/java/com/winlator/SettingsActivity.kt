@@ -295,12 +295,6 @@ class SettingsActivity : BaseActivity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        handleOpenFileResult(requestCode, resultCode, data)
-    }
-
-    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (editInputControls) {
             setResult(RESULT_OK)

@@ -3,7 +3,6 @@ package com.winlator.core
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.KeyEvent
@@ -102,7 +101,6 @@ import androidx.preference.PreferenceManager
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.BaseActivity
-import com.winlator.MainActivity
 import com.winlator.R
 import com.winlator.SettingsFragment
 import com.winlator.box64.Box64Preset
@@ -1645,16 +1643,18 @@ private fun WallpaperPicker(
                     onClick = {
                         val baseActivity = context as? BaseActivity
                         if (baseActivity != null) {
-                            val intent = Intent(Intent.ACTION_PICK).apply { type = "image/*" }
-                            baseActivity.setOpenFileCallback { uri ->
-                                val bitmap = ImageUtils.getBitmapFromUri(context, uri, 1280)
-                                if (bitmap != null) {
-                                    ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100)
-                                    onSourceChange("user-wallpaper")
-                                }
-                                expanded = false
-                            }
-                            baseActivity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+                            DirectoryPickerDialog.showFile(
+                                activity = baseActivity,
+                                allowedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp"),
+                                onSelected = { path ->
+                                    val bitmap = ImageUtils.getBitmapFromFile(path, 1280)
+                                    if (bitmap != null) {
+                                        ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100)
+                                        onSourceChange("user-wallpaper")
+                                    }
+                                    expanded = false
+                                },
+                            )
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

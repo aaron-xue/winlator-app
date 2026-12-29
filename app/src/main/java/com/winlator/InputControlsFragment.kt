@@ -1,9 +1,7 @@
 package com.winlator
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.os.Environment
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -58,6 +56,7 @@ import com.winlator.core.Network
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorCheckBoxRow
@@ -73,6 +72,7 @@ import com.winlator.widget.InputControlsView
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 
 class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
@@ -84,7 +84,6 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     private var currentProfile by mutableStateOf<ControlsProfile?>(null)
     private var profiles by mutableStateOf<List<ControlsProfile>>(emptyList())
     private var controllers by mutableStateOf<List<ExternalController>>(emptyList())
-    private var importProfileCallback: ((ControlsProfile) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,19 +137,6 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     override fun onStart() {
         super.onStart()
         controllers = loadControllers()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == MainActivity.OPEN_FILE_REQUEST_CODE.toInt() && resultCode == Activity.RESULT_OK) {
-            try {
-                val importedProfile = manager.importProfile(JSONObject(FileUtils.readString(requireContext(), data?.data)))
-                importProfileCallback?.invoke(importedProfile)
-            }
-            catch (e: Exception) {
-                AppUtils.showToast(requireContext(), R.string.unable_to_import_profile)
-            }
-            importProfileCallback = null
-        }
     }
 
     private fun selectProfile(profile: ControlsProfile?) {
@@ -208,15 +194,23 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     }
 
     private fun openProfileFile() {
-        importProfileCallback = { importedProfile ->
-            currentProfile = importedProfile
-            profiles = manager.getProfiles()
-            controllers = loadControllers()
-        }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "*/*"
-        requireActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+        val context = requireContext()
+        DirectoryPickerDialog.showFile(
+            activity = requireActivity(),
+            title = context.getString(R.string.import_profile),
+            allowedExtensions = setOf("icp"),
+            onSelected = { path ->
+                try {
+                    val importedProfile = manager.importProfile(JSONObject(FileUtils.readString(File(path))))
+                    currentProfile = importedProfile
+                    profiles = manager.getProfiles()
+                    controllers = loadControllers()
+                }
+                catch (e: Exception) {
+                    AppUtils.showToast(context, R.string.unable_to_import_profile)
+                }
+            },
+        )
     }
 
     private fun downloadSelectedProfiles(items: Array<String>, positions: ArrayList<Int>) {
@@ -260,14 +254,20 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
     private fun exportProfile() {
         val context = requireContext()
         val profile = currentProfile
-        if (profile != null) {
-            val exportedFile = manager.exportProfile(profile)
-            if (exportedFile != null) {
-                val path = exportedFile.path.substring(exportedFile.path.indexOf(Environment.DIRECTORY_DOWNLOADS))
-                AppUtils.showToast(context, context.getString(R.string.profile_exported_to) + " " + path)
-            }
+        if (profile == null) {
+            AppUtils.showToast(context, R.string.no_profile_selected)
+            return
         }
-        else AppUtils.showToast(context, R.string.no_profile_selected)
+        DirectoryPickerDialog.show(
+            activity = requireActivity(),
+            title = context.getString(R.string.export_profile),
+            onSelected = { dirPath ->
+                val exportedFile = manager.exportProfile(profile, File(dirPath))
+                if (exportedFile != null) {
+                    AppUtils.showToast(context, context.getString(R.string.profile_exported_to) + " " + exportedFile.path)
+                }
+            },
+        )
     }
 
     private fun openControlsEditor() {

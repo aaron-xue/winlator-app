@@ -1,18 +1,15 @@
 package com.winlator
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.net.Uri
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.core.AppUtils
-import com.winlator.core.Callback
 import com.winlator.core.FileUtils
 import com.winlator.core.ImageUtils
 import com.winlator.core.LocaleHelper
@@ -31,17 +28,11 @@ abstract class BaseActivity : AppCompatActivity() {
     var currentFragment: Fragment? = null
         protected set
 
-    private var openFileCallback: Callback<Uri>? = null
-
     fun showFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.FLFragmentContainer, fragment)
             .commit()
         currentFragment = fragment
-    }
-
-    fun setOpenFileCallback(openFileCallback: Callback<Uri>?) {
-        this.openFileCallback = openFileCallback
     }
 
     fun openFileManager(container: Container, startPath: String? = null) {
@@ -99,15 +90,6 @@ abstract class BaseActivity : AppCompatActivity() {
         FileUtils.writeString(File(desktopDir, shortcutName + ".desktop"), content)
 
         AppUtils.showToast(this, R.string.file_manager_shortcut_created)
-    }
-
-    protected fun handleOpenFileResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode == MainActivity.OPEN_FILE_REQUEST_CODE.toInt() && resultCode == Activity.RESULT_OK) {
-            openFileCallback?.call(data?.data)
-            openFileCallback = null
-            return true
-        }
-        return false
     }
 
     override fun attachBaseContext(newBase: Context) {

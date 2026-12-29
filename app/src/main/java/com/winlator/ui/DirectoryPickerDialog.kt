@@ -96,6 +96,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,8 +126,12 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.R
+import com.winlator.SettingsFragment
 import com.winlator.core.ArchiveExtractor
+import com.winlator.core.Callback
+import com.winlator.core.MmkvPreferences
 import com.winlator.core.StoragePathUtils
+import com.winlator.ui.theme.LocalDarkTheme
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.win32.PEParser
 import java.io.File
@@ -148,15 +153,45 @@ object DirectoryPickerDialog {
     private val DialogCutoutStartPadding = 14.dp
     private val CurrentPathHorizontalPadding = 10.dp
     private val FolderGridCardPadding = 6.dp
-    private val BgDark = Color(0xFF18181D)
-    private val CardDark = Color(0xFF1C1C2A)
-    private val CardBorder = Color(0xFF2A2A3A)
-    private val PanelDark = Color(0xFF161622)
-    private val IconBoxBg = Color(0xFF242434)
-    private val Accent = Color(0xFF1A9FFF)
-    private val NavHighlight = Color(0xFF4FC3F7)
-    private val TextPrimary = Color(0xFFF0F4FF)
-    private val TextSecondary = Color(0xFF7A8FA8)
+    private data class PickerPalette(
+        val bg: Color,
+        val card: Color,
+        val cardBorder: Color,
+        val panel: Color,
+        val iconBoxBg: Color,
+        val accent: Color,
+        val navHighlight: Color,
+        val textPrimary: Color,
+        val textSecondary: Color,
+    )
+
+    private val DarkPalette =
+        PickerPalette(
+            bg = Color(0xFF18181D),
+            card = Color(0xFF1C1C2A),
+            cardBorder = Color(0xFF2A2A3A),
+            panel = Color(0xFF161622),
+            iconBoxBg = Color(0xFF242434),
+            accent = Color(0xFF1A9FFF),
+            navHighlight = Color(0xFF4FC3F7),
+            textPrimary = Color(0xFFF0F4FF),
+            textSecondary = Color(0xFF7A8FA8),
+        )
+
+    private val LightPalette =
+        PickerPalette(
+            bg = Color(0xFFF4F6FA),
+            card = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFC4CDD6),
+            panel = Color(0xFFE3E8EE),
+            iconBoxBg = Color(0xFFE3E8EE),
+            accent = Color(0xFF0288D1),
+            navHighlight = Color(0xFF039BE5),
+            textPrimary = Color(0xFF1A1C1E),
+            textSecondary = Color(0xFF5F6B76),
+        )
+
+    private val LocalPickerPalette = staticCompositionLocalOf { DarkPalette }
 
     val ExecutableExtensions = setOf("exe", "bat", "cmd", "msi", "game")
 
@@ -221,6 +256,7 @@ object DirectoryPickerDialog {
         )
     }
 
+    @JvmStatic
     fun showFile(
         activity: Activity,
         initialPath: String? = null,
@@ -247,6 +283,30 @@ object DirectoryPickerDialog {
             allowMultiSelect = allowMultiSelect,
             onSelectedAll = onSelectedAll,
             onSelected = onSelected,
+        )
+    }
+
+    @JvmStatic
+    fun showFile(
+        activity: Activity,
+        allowedExtensions: Set<String>,
+        onSelected: Callback<String>,
+    ) {
+        showFile(
+            activity = activity,
+            allowedExtensions = allowedExtensions,
+            onSelected = { onSelected.call(it) },
+        )
+    }
+
+    @JvmStatic
+    fun show(
+        activity: Activity,
+        onSelected: Callback<String>,
+    ) {
+        show(
+            activity = activity,
+            onSelected = { onSelected.call(it) },
         )
     }
 
@@ -298,6 +358,10 @@ object DirectoryPickerDialog {
         onSelected: (String) -> Unit,
     ) {
         if (!ensureAllFilesAccess(activity)) return
+
+        val darkTheme =
+            MmkvPreferences.getDefault().getInt("app_theme", SettingsFragment.APP_THEME_DARK.toInt()) !=
+            SettingsFragment.APP_THEME_LIGHT.toInt()
 
         val roots = buildRootDirectories(activity)
         // Offered first, because it is the only root a game library can be installed to intact.
@@ -353,43 +417,47 @@ object DirectoryPickerDialog {
                     CompositionLocalProvider(
                         LocalDensity provides Density(defaultDensity.density, fontScale = 1f),
                     ) {
-                        WinlatorTheme {
+                        WinlatorTheme(darkTheme = darkTheme) {
                             CompositionLocalProvider(
-                                LocalTextStyle provides
-                                    LocalTextStyle.current.merge(
-                                        TextStyle(fontFamily = FontFamily(Font(R.font.inter_medium))),
-                                    ),
+                                LocalPickerPalette provides if (LocalDarkTheme.current) DarkPalette else LightPalette,
                             ) {
-                                fun dismissPicker() {
-                                    dialog.dismiss()
-                                }
+                                CompositionLocalProvider(
+                                    LocalTextStyle provides
+                                        LocalTextStyle.current.merge(
+                                            TextStyle(fontFamily = FontFamily(Font(R.font.inter_medium))),
+                                        ),
+                                ) {
+                                    fun dismissPicker() {
+                                        dialog.dismiss()
+                                    }
 
-                                DirectoryPickerDialogContent(
-                                    window = dialog.window,
-                                    title = title,
-                                    initialDir = initialDir,
-                                    roots = roots,
-                                    mode = mode,
-                                    allowedExtensions = allowedExtensions,
-                                    managedRoots = managedRoots,
-                                    extraRoots = selectableRoots,
-                                    containers = containers,
-                                    onRunFile = onRunFile,
-                                    onCreateShortcut = onCreateShortcut,
-                                    onDismiss = ::dismissPicker,
-                                    allowMultiSelect = allowMultiSelect,
-                                    onSelectAll =
-                                        onSelectedAll?.let { callback ->
-                                            { paths ->
-                                                callback(paths)
-                                                dismissPicker()
-                                            }
+                                    DirectoryPickerDialogContent(
+                                        window = dialog.window,
+                                        title = title,
+                                        initialDir = initialDir,
+                                        roots = roots,
+                                        mode = mode,
+                                        allowedExtensions = allowedExtensions,
+                                        managedRoots = managedRoots,
+                                        extraRoots = selectableRoots,
+                                        containers = containers,
+                                        onRunFile = onRunFile,
+                                        onCreateShortcut = onCreateShortcut,
+                                        onDismiss = ::dismissPicker,
+                                        allowMultiSelect = allowMultiSelect,
+                                        onSelectAll =
+                                            onSelectedAll?.let { callback ->
+                                                { paths ->
+                                                    callback(paths)
+                                                    dismissPicker()
+                                                }
+                                            },
+                                        onSelect = { path ->
+                                            onSelected(path)
+                                            dismissPicker()
                                         },
-                                    onSelect = { path ->
-                                        onSelected(path)
-                                        dismissPicker()
-                                    },
-                                )
+                                    )
+                                }
                             }
                         }
                     }
@@ -840,8 +908,8 @@ object DirectoryPickerDialog {
                         .heightIn(min = 360.dp)
                         .controllerBack(onBack = ::handleBack),
                 shape = RoundedCornerShape(16.dp),
-                color = CardDark,
-                border = BorderStroke(1.dp, CardBorder),
+                color = LocalPickerPalette.current.card,
+                border = BorderStroke(1.dp, LocalPickerPalette.current.cardBorder),
             ) {
                 Column(
                     modifier =
@@ -864,7 +932,7 @@ object DirectoryPickerDialog {
                     ) {
                         Text(
                             text = activityString(R.string.common_ui_current_folder),
-                            color = TextPrimary,
+                            color = LocalPickerPalette.current.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
@@ -874,7 +942,7 @@ object DirectoryPickerDialog {
                         )
                         Text(
                             text = entryCountLabel,
-                            color = TextPrimary,
+                            color = LocalPickerPalette.current.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.widthIn(max = entryCountMaxWidth),
@@ -900,8 +968,8 @@ object DirectoryPickerDialog {
                                 .weight(1f)
                                 .heightIn(min = folderListMinHeight)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(BgDark)
-                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .background(LocalPickerPalette.current.bg)
+                                .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(12.dp))
                                 .padding(horizontal = FolderGridCardPadding, vertical = FolderGridCardPadding),
                     ) {
                         if (entries.isEmpty()) {
@@ -911,7 +979,7 @@ object DirectoryPickerDialog {
                             ) {
                                 Text(
                                     text = activityString(R.string.common_ui_no_folders_available_here),
-                                    color = TextSecondary,
+                                    color = LocalPickerPalette.current.textSecondary,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -982,7 +1050,7 @@ object DirectoryPickerDialog {
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = CardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = LocalPickerPalette.current.cardBorder, thickness = 1.dp)
                     Spacer(Modifier.height(10.dp))
 
                     if (manage) {
@@ -1276,13 +1344,13 @@ object DirectoryPickerDialog {
                     Modifier
                         .size(24.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(IconBoxBg),
+                        .background(LocalPickerPalette.current.iconBoxBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.FolderOpen,
                     contentDescription = null,
-                    tint = Accent,
+                    tint = LocalPickerPalette.current.accent,
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -1290,7 +1358,7 @@ object DirectoryPickerDialog {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = LocalPickerPalette.current.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1298,7 +1366,7 @@ object DirectoryPickerDialog {
                 )
                 Text(
                     text = subtitle,
-                    color = TextSecondary,
+                    color = LocalPickerPalette.current.textSecondary,
                     fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1318,8 +1386,8 @@ object DirectoryPickerDialog {
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(BgDark)
-                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                    .background(LocalPickerPalette.current.bg)
+                    .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(12.dp))
                     .winlatorFocusRing(interactionSource, RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = interactionSource,
@@ -1332,7 +1400,7 @@ object DirectoryPickerDialog {
         ) {
             Text(
                 text = path,
-                color = TextPrimary,
+                color = LocalPickerPalette.current.textPrimary,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1386,14 +1454,14 @@ object DirectoryPickerDialog {
                                     Column {
                                         Text(
                                             text = root.label,
-                                            color = if (selected) Accent else TextPrimary,
+                                            color = if (selected) LocalPickerPalette.current.accent else LocalPickerPalette.current.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1,
                                         )
                                         Text(
                                             text = root.path,
-                                            color = TextSecondary,
+                                            color = LocalPickerPalette.current.textSecondary,
                                             fontSize = 9.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1404,7 +1472,7 @@ object DirectoryPickerDialog {
                                 modifier =
                                     Modifier
                                         .background(
-                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                            if (selected) LocalPickerPalette.current.accent.copy(alpha = 0.08f) else Color.Transparent,
                                         )
                                         .controllerConfirm { onRootSelected(File(root.path)) },
                             )
@@ -1415,7 +1483,7 @@ object DirectoryPickerDialog {
                                 text = {
                                     Text(
                                         text = root.absolutePath,
-                                        color = if (selected) Accent else TextPrimary,
+                                        color = if (selected) LocalPickerPalette.current.accent else LocalPickerPalette.current.textPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
@@ -1426,7 +1494,7 @@ object DirectoryPickerDialog {
                                 modifier =
                                     Modifier
                                         .background(
-                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                            if (selected) LocalPickerPalette.current.accent.copy(alpha = 0.08f) else Color.Transparent,
                                         )
                                         .controllerConfirm { onRootSelected(root) },
                             )
@@ -1470,18 +1538,18 @@ object DirectoryPickerDialog {
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             when {
-                                selected -> Accent.copy(alpha = 0.35f)
-                                entry.isParent -> Accent.copy(alpha = 0.1f)
-                                else -> CardDark
+                                selected -> LocalPickerPalette.current.accent.copy(alpha = 0.35f)
+                                entry.isParent -> LocalPickerPalette.current.accent.copy(alpha = 0.1f)
+                                else -> LocalPickerPalette.current.card
                             },
                         )
                         .border(
                             width = 1.dp,
                             color =
                                 when {
-                                    selected -> Accent
-                                    entry.isParent -> Accent.copy(alpha = 0.24f)
-                                    else -> CardBorder
+                                    selected -> LocalPickerPalette.current.accent
+                                    entry.isParent -> LocalPickerPalette.current.accent.copy(alpha = 0.24f)
+                                    else -> LocalPickerPalette.current.cardBorder
                                 },
                             shape = RoundedCornerShape(10.dp),
                         )
@@ -1526,7 +1594,7 @@ object DirectoryPickerDialog {
                             tint =
                                 when {
                                     isGamePkg -> Color(0xFFFFB74D)
-                                    else -> Accent
+                                    else -> LocalPickerPalette.current.accent
                                 },
                             modifier = Modifier.size(16.dp),
                         )
@@ -1534,7 +1602,7 @@ object DirectoryPickerDialog {
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = entry.label,
-                        color = TextPrimary,
+                        color = LocalPickerPalette.current.textPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -1546,7 +1614,7 @@ object DirectoryPickerDialog {
                         Icon(
                             imageVector = Icons.Outlined.Check,
                             contentDescription = null,
-                            tint = Accent,
+                            tint = LocalPickerPalette.current.accent,
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -1572,13 +1640,13 @@ object DirectoryPickerDialog {
                                         Icon(
                                             imageVector = action.icon,
                                             contentDescription = null,
-                                            tint = Accent,
+                                            tint = LocalPickerPalette.current.accent,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
                                             text = action.label,
-                                            color = TextPrimary,
+                                            color = LocalPickerPalette.current.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                         )
@@ -1608,13 +1676,13 @@ object DirectoryPickerDialog {
         val highlight = accent || active
         val chipBackground =
             when {
-                active -> Accent.copy(alpha = 0.22f)
+                active -> LocalPickerPalette.current.accent.copy(alpha = 0.22f)
                 accent -> Color.Transparent
-                else -> PanelDark
+                else -> LocalPickerPalette.current.panel
             }
-        val chipBorder = if (highlight) Accent.copy(alpha = if (active) 0.9f else 0.4f) else CardBorder
-        val iconTint = if (highlight) Accent else TextSecondary
-        val labelColor = if (highlight) Accent else TextPrimary
+        val chipBorder = if (highlight) LocalPickerPalette.current.accent.copy(alpha = if (active) 0.9f else 0.4f) else LocalPickerPalette.current.cardBorder
+        val iconTint = if (highlight) LocalPickerPalette.current.accent else LocalPickerPalette.current.textSecondary
+        val labelColor = if (highlight) LocalPickerPalette.current.accent else LocalPickerPalette.current.textPrimary
         val interactionSource = remember { MutableInteractionSource() }
         Row(
             modifier =
@@ -1625,7 +1693,7 @@ object DirectoryPickerDialog {
                     .winlatorFocusRing(interactionSource, RoundedCornerShape(10.dp))
                     .clickable(
                         interactionSource = interactionSource,
-                        indication = if (highlight) rememberRipple(color = Accent) else null,
+                        indication = if (highlight) rememberRipple(color = LocalPickerPalette.current.accent) else null,
                         onClick = onClick,
                     )
                     .controllerConfirm { onClick() }
@@ -1668,7 +1736,7 @@ object DirectoryPickerDialog {
     private fun FooterActionButton(
         label: String,
         modifier: Modifier = Modifier,
-        tone: Color = Accent,
+        tone: Color = LocalPickerPalette.current.accent,
         onClick: () -> Unit,
     ) {
         WinlatorOutlinedButton(
@@ -1953,14 +2021,14 @@ object DirectoryPickerDialog {
                                     Column {
                                         Text(
                                             text = root.label,
-                                            color = if (selected) Accent else TextPrimary,
+                                            color = if (selected) LocalPickerPalette.current.accent else LocalPickerPalette.current.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1,
                                         )
                                         Text(
                                             text = root.path,
-                                            color = TextSecondary,
+                                            color = LocalPickerPalette.current.textSecondary,
                                             fontSize = 9.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1971,7 +2039,7 @@ object DirectoryPickerDialog {
                                 modifier =
                                     Modifier
                                         .background(
-                                            if (selected) Accent.copy(alpha = 0.08f) else Color.Transparent,
+                                            if (selected) LocalPickerPalette.current.accent.copy(alpha = 0.08f) else Color.Transparent,
                                         )
                                         .controllerConfirm { onRootSelected(root.path) },
                             )
@@ -2004,8 +2072,8 @@ object DirectoryPickerDialog {
                     Modifier
                         .fillMaxWidth(0.72f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CardDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .background(LocalPickerPalette.current.card)
+                        .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -2014,7 +2082,7 @@ object DirectoryPickerDialog {
             ) {
                 Text(
                     text = activityString(R.string.file_manager_run_in_container),
-                    color = TextPrimary,
+                    color = LocalPickerPalette.current.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -2022,7 +2090,7 @@ object DirectoryPickerDialog {
                 if (containers.isEmpty()) {
                     Text(
                         text = activityString(R.string.file_manager_no_containers),
-                        color = TextSecondary,
+                        color = LocalPickerPalette.current.textSecondary,
                         fontSize = 12.sp,
                     )
                 } else {
@@ -2040,8 +2108,8 @@ object DirectoryPickerDialog {
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(PanelDark)
-                                        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                                        .background(LocalPickerPalette.current.panel)
+                                        .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(10.dp))
                                         .winlatorFocusRing(interactionSource, RoundedCornerShape(10.dp))
                                         .clickable(
                                             interactionSource = interactionSource,
@@ -2055,13 +2123,13 @@ object DirectoryPickerDialog {
                                 Icon(
                                     imageVector = Icons.Outlined.Storage,
                                     contentDescription = null,
-                                    tint = Accent,
+                                    tint = LocalPickerPalette.current.accent,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = "${c.name} (#${c.id})",
-                                    color = TextPrimary,
+                                    color = LocalPickerPalette.current.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -2117,8 +2185,8 @@ object DirectoryPickerDialog {
                     Modifier
                         .fillMaxWidth(0.86f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CardDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .background(LocalPickerPalette.current.card)
+                        .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -2127,7 +2195,7 @@ object DirectoryPickerDialog {
             ) {
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = LocalPickerPalette.current.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -2187,8 +2255,8 @@ object DirectoryPickerDialog {
                     Modifier
                         .fillMaxWidth(0.86f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CardDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .background(LocalPickerPalette.current.card)
+                        .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -2197,14 +2265,14 @@ object DirectoryPickerDialog {
             ) {
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = LocalPickerPalette.current.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = message,
-                    color = TextSecondary,
+                    color = LocalPickerPalette.current.textSecondary,
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -2251,8 +2319,8 @@ object DirectoryPickerDialog {
                     Modifier
                         .fillMaxWidth(0.86f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CardDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                        .background(LocalPickerPalette.current.card)
+                        .border(1.dp, LocalPickerPalette.current.cardBorder, RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -2261,7 +2329,7 @@ object DirectoryPickerDialog {
             ) {
                 Text(
                     text = label,
-                    color = TextPrimary,
+                    color = LocalPickerPalette.current.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -2275,13 +2343,13 @@ object DirectoryPickerDialog {
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                    color = Accent,
-                    trackColor = PanelDark,
+                    color = LocalPickerPalette.current.accent,
+                    trackColor = LocalPickerPalette.current.panel,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "${(progress * 100).toInt()}%",
-                    color = TextSecondary,
+                    color = LocalPickerPalette.current.textSecondary,
                     fontSize = 11.sp,
                 )
                 Spacer(Modifier.height(16.dp))

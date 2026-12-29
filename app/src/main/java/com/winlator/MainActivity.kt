@@ -29,7 +29,6 @@ class MainActivity : BaseActivity() {
         const val DEBUG_MODE = false
         const val CONTAINER_PATTERN_COMPRESSION_LEVEL: Byte = 9
         const val PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE: Byte = 1
-        const val OPEN_FILE_REQUEST_CODE: Byte = 2
         const val EDIT_INPUT_CONTROLS_REQUEST_CODE: Byte = 3
         const val OPEN_DIRECTORY_REQUEST_CODE: Byte = 4
     }
@@ -129,12 +128,6 @@ class MainActivity : BaseActivity() {
             }
             else finish()
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        handleOpenFileResult(requestCode, resultCode, data)
     }
 
     @Deprecated("Deprecated in Java")

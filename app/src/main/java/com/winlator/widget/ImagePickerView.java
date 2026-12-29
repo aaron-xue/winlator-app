@@ -1,7 +1,6 @@
 package com.winlator.widget;
 
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -18,17 +17,18 @@ import android.widget.PopupWindow;
 import androidx.annotation.Nullable;
 
 import com.winlator.BaseActivity;
-import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.core.AppUtils;
 import com.winlator.core.FileUtils;
 import com.winlator.core.ImageUtils;
 import com.winlator.core.UnitUtils;
 import com.winlator.core.WineThemeManager;
+import com.winlator.ui.DirectoryPickerDialog;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 
 public class ImagePickerView extends View implements View.OnClickListener {
@@ -123,17 +123,17 @@ public class ImagePickerView extends View implements View.OnClickListener {
 
         View browseButton = view.findViewById(R.id.BTBrowse);
         browseButton.setOnClickListener((v) -> {
-            BaseActivity activity = (BaseActivity)context;
-            Intent intent = new Intent(Intent.ACTION_PICK);
-            intent.setType("image/*");
-            activity.setOpenFileCallback((data) -> {
-                Bitmap bitmap = ImageUtils.getBitmapFromUri(context, data, 1280);
-                if (bitmap == null) return;
+            DirectoryPickerDialog.showFile(
+                (BaseActivity)context,
+                new HashSet<>(Arrays.asList("png", "jpg", "jpeg", "webp", "bmp")),
+                (path) -> {
+                    Bitmap bitmap = ImageUtils.getBitmapFromFile(path, 1280);
+                    if (bitmap == null) return;
 
-                ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100);
-                popupWindow[0].dismiss();
-            });
-            activity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+                    ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100);
+                    popupWindow[0].dismiss();
+                }
+            );
         });
 
         popupWindow[0] = AppUtils.showPopupWindow(anchor, view, 0, 200);

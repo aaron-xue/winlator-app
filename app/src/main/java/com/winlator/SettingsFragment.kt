@@ -1,7 +1,6 @@
 package com.winlator
 
 import android.Manifest
-import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -9,7 +8,6 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -71,6 +69,7 @@ import com.winlator.core.StringUtils
 import com.winlator.core.WineInfo
 import com.winlator.core.WineInstaller
 import com.winlator.services.NotificationUtils
+import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorCard
@@ -138,8 +137,6 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private var selectWineFileCallback: ((Uri?) -> Unit)? = null
-    private var selectSoundFontFileCallback: ((Uri?) -> Unit)? = null
     private lateinit var preloaderDialog: PreloaderDialog
     private lateinit var preferences: SharedPreferences
     private var midiDeviceCallbackRegistered = false
@@ -202,28 +199,6 @@ class SettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         (requireActivity() as AppCompatActivity).supportActionBar?.setTitle(R.string.settings)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == MainActivity.OPEN_FILE_REQUEST_CODE.toInt() && resultCode == Activity.RESULT_OK && data != null) {
-            val uri = data.data
-            if (selectWineFileCallback != null) {
-                try {
-                    selectWineFileCallback?.invoke(uri)
-                }
-                catch (e: Exception) {
-                    AppUtils.showToast(requireContext(), R.string.unable_to_import_profile)
-                }
-                selectWineFileCallback = null
-            }
-            else if (selectSoundFontFileCallback != null) {
-                try {
-                    selectSoundFontFileCallback?.invoke(uri)
-                }
-                catch (e: Exception) {}
-                selectSoundFontFileCallback = null
-            }
-        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -383,28 +358,23 @@ class SettingsFragment : Fragment() {
     }
 
     private fun installSoundFont() {
-        selectSoundFontFileCallback = { uri ->
-            if (uri != null) {
-                val context = requireContext()
-                val path = FileUtils.getFilePathFromUri(uri)
-                if (path != null) {
-                    val source = File(path)
-                    val filename = FileUtils.getName(path)
-                    val destination = File(GeneralComponents.getComponentDir(GeneralComponents.Type.SOUNDFONT, context), filename)
-                    if (destination.isFile) destination.delete()
-                    if (FileUtils.copy(source, destination)) {
-                        loadSoundFont()
-                        val displayName = filename.replace(".sf2", "")
-                        val idx = soundFontItems.indexOfFirst { it.equals(displayName, ignoreCase = true) }
-                        if (idx >= 0) soundFontIndex = idx
-                    }
+        val context = requireContext()
+        DirectoryPickerDialog.showFile(
+            activity = requireActivity(),
+            allowedExtensions = setOf("sf2"),
+            onSelected = { path ->
+                val source = File(path)
+                val filename = FileUtils.getName(path)
+                val destination = File(GeneralComponents.getComponentDir(GeneralComponents.Type.SOUNDFONT, context), filename)
+                if (destination.isFile) destination.delete()
+                if (FileUtils.copy(source, destination)) {
+                    loadSoundFont()
+                    val displayName = filename.replace(".sf2", "")
+                    val idx = soundFontItems.indexOfFirst { it.equals(displayName, ignoreCase = true) }
+                    if (idx >= 0) soundFontIndex = idx
                 }
-            }
-        }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "*/*"
-        requireActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+            },
+        )
     }
 
     private fun removeSoundFont() {
@@ -547,10 +517,11 @@ class SettingsFragment : Fragment() {
 
     private fun selectWineFileForInstall() {
         val context = requireContext()
-        selectWineFileCallback = { uri ->
-            if (uri != null) {
+        DirectoryPickerDialog.showFile(
+            activity = requireActivity(),
+            onSelected = { path ->
                 preloaderDialog.show(R.string.preparing_installation)
-                WineInstaller.extractWineFileForInstallAsync(context, uri) { wineDir ->
+                WineInstaller.extractWineFileForInstallAsync(context, path) { wineDir ->
                     if (wineDir != null) {
                         WineInstaller.findWineVersionAsync(context, wineDir) { wineInfo ->
                             preloaderDialog.closeOnUiThread()
@@ -565,12 +536,8 @@ class SettingsFragment : Fragment() {
                         preloaderDialog.closeOnUiThread()
                     }
                 }
-            }
-        }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "*/*"
-        requireActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE.toInt())
+            },
+        )
     }
 
     private fun installWine(wineInfo: WineInfo) {

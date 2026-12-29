@@ -85,6 +85,15 @@ public abstract class ImageUtils {
         return getBitmapFromUri(context, uri, options);
     }
 
+    public static Bitmap getBitmapFromFile(String filePath, int maxSize) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(filePath, options);
+        options.inSampleSize = calculateInSampleSize(options, maxSize);
+        options.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(filePath, options);
+    }
+
     public static Bitmap getBitmapFromAsset(Context context, String filePath, Rect rect, BitmapFactory.Options options) {
         InputStream is = null;
         Bitmap bitmap = null;

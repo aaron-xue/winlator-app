@@ -2,7 +2,6 @@ package com.winlator.core;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.ArrayAdapter;
 import android.widget.Spinner;
 
@@ -11,6 +10,7 @@ import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.contentdialog.ContentDialog;
 import com.winlator.contentdialog.ComposeConfirmDialog;
+import com.winlator.ui.DirectoryPickerDialog;
 import com.winlator.xenvironment.RootFS;
 
 import org.json.JSONArray;
@@ -20,6 +20,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -276,16 +277,11 @@ public abstract class GeneralComponents {
     }
 
     private static void openFileForInstall(final BaseActivity activity, final Type type, final ComponentVersionController controller, final String defaultItem) {
-        activity.setOpenFileCallback((uri) -> {
-            String path = FileUtils.getFilePathFromUri(uri);
-            if (path == null) return;
-            installComponentFromFilePath(type, controller, defaultItem, path);
-        });
-
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        activity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+        DirectoryPickerDialog.showFile(
+            activity,
+            Collections.<String>emptySet(),
+            (path) -> installComponentFromFilePath(type, controller, defaultItem, path)
+        );
     }
 
     public static void installComponentFromFilePath(final Type type, final ComponentVersionController controller, final String defaultItem, final String path) {

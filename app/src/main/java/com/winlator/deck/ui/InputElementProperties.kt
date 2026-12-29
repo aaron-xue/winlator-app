@@ -1,7 +1,6 @@
 package com.winlator.deck.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.app.Activity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +37,7 @@ import com.winlator.deck.InputElementKind
 import com.winlator.deck.InputStickShape
 import com.winlator.deck.InputSurfaceElement
 import com.winlator.deck.VirtualHaptics
+import com.winlator.ui.DirectoryPickerDialog
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,11 +54,6 @@ internal fun InputElementProperties(element: InputSurfaceElement, action: InputA
         val host = rememberMenuHost()
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) scope.launch {
-                withContext(Dispatchers.IO) { InputButtonImages.import(context.applicationContext, uri) }?.let { change(current.copy(icon = 0, image = it)) }
-            }
-        }
         ToggleRow(host, "element-toggle", stringResource(R.string.input_toggle_button), stringResource(R.string.input_toggle_button_hint), element.toggle) { onChange(element.copy(toggle = it)) }
         ToggleRow(host, "element-turbo", stringResource(R.string.input_turbo_button), stringResource(R.string.input_turbo_button_hint), element.turbo) { onChange(element.copy(turbo = it)) }
         ChoiceRow(host, "element-shape", stringResource(R.string.input_button_shape), null,
@@ -70,7 +65,20 @@ internal fun InputElementProperties(element: InputSurfaceElement, action: InputA
                 ValueChip(if (element.image.isNotEmpty()) stringResource(R.string.input_imported_image) else if (element.icon == 0) stringResource(R.string.input_button_text) else InputButtonIcons.label(context, element.icon), open) { host.open = if (open) null else "element-icon" }
                 AnchoredMenu(open, onDismiss = { host.open = null }, title = stringResource(R.string.input_button_symbol)) { firstItemFocus ->
                     MenuItem(stringResource(R.string.input_button_text), element.icon == 0 && element.image.isEmpty(), focusRequester = firstItemFocus) { onChange(element.copy(icon = 0, image = "")); host.open = null }
-                    MenuItem(stringResource(R.string.screen_key_image), element.image.isNotEmpty()) { host.open = null; pickImage.launch("image/*") }
+                    MenuItem(stringResource(R.string.screen_key_image), element.image.isNotEmpty()) {
+                        host.open = null
+                        (context as? Activity)?.let { activity ->
+                            DirectoryPickerDialog.showFile(
+                                activity = activity,
+                                allowedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp"),
+                                onSelected = { path ->
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { InputButtonImages.import(context.applicationContext, path) }?.let { change(current.copy(icon = 0, image = it)) }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     for (code in InputButtonIcons.codes + InputButtonIcons.assetCodes) MenuItem(InputButtonIcons.label(context, code), element.icon == code && element.image.isEmpty(), leading = {
                         val color = MaterialTheme.colorScheme.onSurface
                         val symbol = remember(context, code) { InputButtonIcons.drawable(context, code) }
