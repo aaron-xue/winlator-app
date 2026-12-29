@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -544,6 +545,7 @@ class ShortcutSettingsDialog(
                     context.getString(R.string.general) to Icons.Outlined.Tune,
                     context.getString(R.string.win_components) to Icons.Outlined.Extension,
                     context.getString(R.string.environment_variables) to Icons.Outlined.Code,
+                    context.getString(R.string.input_controls) to Icons.Outlined.SportsEsports,
                     context.getString(R.string.advanced) to Icons.Outlined.Settings,
                 )
 
@@ -794,16 +796,6 @@ class ShortcutSettingsDialog(
                                 2 -> EnvVarsTab(envVarsState)
                                 3 -> {
                                     WinlatorCard {
-                                        WinlatorGroupTitle(context.getString(R.string.box64))
-                                        DropdownField(
-                                            label = context.getString(R.string.box64_preset),
-                                            options = box64Presets.map { it.name },
-                                            selectedIndex = box64PresetPosition,
-                                            onSelected = { box64PresetPosition = it },
-                                        )
-                                    }
-
-                                    WinlatorCard {
                                         WinlatorGroupTitle(context.getString(R.string.input_controls))
                                         DropdownField(
                                             label = context.getString(R.string.profile),
@@ -847,6 +839,17 @@ class ShortcutSettingsDialog(
                                             checked = hideMouseCursor,
                                             onCheckedChange = { hideMouseCursor = it },
                                             rowClickable = true,
+                                        )
+                                    }
+                                }
+                                4 -> {
+                                    WinlatorCard {
+                                        WinlatorGroupTitle(context.getString(R.string.box64))
+                                        DropdownField(
+                                            label = context.getString(R.string.box64_preset),
+                                            options = box64Presets.map { it.name },
+                                            selectedIndex = box64PresetPosition,
+                                            onSelected = { box64PresetPosition = it },
                                         )
                                     }
 

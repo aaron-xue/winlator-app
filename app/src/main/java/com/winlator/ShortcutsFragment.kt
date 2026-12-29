@@ -714,6 +714,7 @@ class ShortcutsFragment : Fragment() {
             text = { Text(stringResource(R.string.settings)) },
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_settings), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
+                settingsMenuExpanded = false
                 ShortcutSettingsDialog(this@ShortcutsFragment, item).show()
             },
         )
@@ -721,6 +722,7 @@ class ShortcutsFragment : Fragment() {
             text = { Text(stringResource(R.string.remove)) },
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
+                settingsMenuExpanded = false
                 ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_file) {
                     item.remove()
                     refreshContent()
@@ -731,7 +733,10 @@ class ShortcutsFragment : Fragment() {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.file_location)) },
                 leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_folder_open), null, tint = MaterialTheme.colorScheme.primary) },
-                onClick = { openFileLocation(item) },
+                onClick = {
+                    settingsMenuExpanded = false
+                    openFileLocation(item)
+                },
             )
         }
     }
