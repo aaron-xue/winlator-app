@@ -81,9 +81,7 @@ import com.winlator.container.Shortcut
 import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.ShortcutSettingsDialog
 import com.winlator.core.AppUtils
-import com.winlator.core.ArrayUtils
 import com.winlator.core.FileUtils
-import com.winlator.core.PreloaderDialog
 import com.winlator.core.WineUtils
 import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.GamepadDispatcher
@@ -96,32 +94,20 @@ import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.win32.MSLink
-import java.io.File
 import java.util.Stack
-import java.util.concurrent.Executors
 
 class ShortcutsFragment : Fragment() {
-    private lateinit var preloaderDialog: PreloaderDialog
     private lateinit var preferences: SharedPreferences
     private lateinit var manager: ContainerManager
-    private var clipboard: Clipboard? = null
     private val folderStack = Stack<Shortcut>()
 
     private var itemsList by mutableStateOf<List<Shortcut>>(emptyList())
     private var selectedIndex by mutableStateOf(0)
-    private var showPasteButton by mutableStateOf(false)
     private var showAddShortcutDialog by mutableStateOf(false)
     private var settingsMenuExpanded by mutableStateOf(false)
 
-    private class Clipboard(
-        var targetDir: File?,
-        val files: Array<File>,
-        val cutMode: Boolean,
-    )
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preloaderDialog = PreloaderDialog(requireActivity())
         preferences = MmkvPreferences.getDefault()
         manager = ContainerManager(requireActivity())
     }
@@ -222,18 +208,6 @@ class ShortcutsFragment : Fragment() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (showPasteButton) {
-                    FloatingActionButton(
-                        onClick = { pasteFiles() },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.icon_paste),
-                            contentDescription = null,
-                            tint = Color.White,
-                        )
-                    }
-                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -557,7 +531,6 @@ class ShortcutsFragment : Fragment() {
     }
 
     fun onBackPressed(): Boolean {
-        clearClipboard()
         return onOptionsMenuClicked()
     }
 
@@ -614,64 +587,6 @@ class ShortcutsFragment : Fragment() {
                 else false
             }
             else -> false
-        }
-    }
-
-    private fun instantiateClipboard(files: Array<File>, cutMode: Boolean) {
-        clipboard = Clipboard(null, files, cutMode)
-        showPasteButton = true
-    }
-
-    private fun instantiateClipboard(shortcut: Shortcut, cutMode: Boolean) {
-        clearClipboard()
-        var files = arrayOf(File(shortcut.file.parentFile, shortcut.file.name))
-        if (shortcut.file.isFile && !shortcut.isLinkPath()) {
-            val linkFile = shortcut.getLinkFile()
-            files = ArrayUtils.concat(files, arrayOf(File(linkFile.parentFile, linkFile.name)))
-        }
-
-        instantiateClipboard(files, cutMode)
-    }
-
-    private fun pasteFiles() {
-        if (folderStack.isEmpty()) {
-            clearClipboard()
-            AppUtils.showToast(requireContext(), R.string.you_cannot_paste_files_here)
-            return
-        }
-
-        clipboard?.targetDir = folderStack.peek().file
-
-        val clip = clipboard ?: return
-        val activity = requireActivity()
-        for (file in clip.files) {
-            val targetFile = File(clip.targetDir, file.name)
-            if (targetFile.exists()) {
-                AppUtils.showToast(activity, R.string.there_already_file_with_that_name)
-                return
-            }
-        }
-
-        preloaderDialog.show(R.string.copying_files)
-        Executors.newSingleThreadExecutor().execute {
-            for (originFile in clip.files) {
-                if (originFile.exists()) {
-                    val targetFile = File(clip.targetDir, originFile.name)
-                    if (FileUtils.copy(originFile, targetFile) && clip.cutMode) FileUtils.delete(originFile)
-                }
-            }
-            activity.runOnUiThread {
-                clearClipboard()
-                refreshContent()
-                preloaderDialog.close()
-            }
-        }
-    }
-
-    private fun clearClipboard() {
-        if (clipboard != null) {
-            clipboard = null
-            showPasteButton = false
         }
     }
 
@@ -799,25 +714,13 @@ class ShortcutsFragment : Fragment() {
             text = { Text(stringResource(R.string.settings)) },
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_settings), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
-                clearClipboard()
                 ShortcutSettingsDialog(this@ShortcutsFragment, item).show()
             },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.copy)) },
-            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_copy), null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = { instantiateClipboard(item, false) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.cut)) },
-            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_cut), null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = { instantiateClipboard(item, true) },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.remove)) },
             leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.primary) },
             onClick = {
-                clearClipboard()
                 ComposeConfirmDialog.show(requireContext(), R.string.do_you_want_to_remove_this_file) {
                     item.remove()
                     refreshContent()

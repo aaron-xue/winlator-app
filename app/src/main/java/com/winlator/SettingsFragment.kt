@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -75,17 +73,14 @@ import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorChannelChip
 import com.winlator.ui.WinlatorCheckBoxRow
-import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorFieldLabel
 import com.winlator.ui.WinlatorGroupTitle
 import com.winlator.ui.WinlatorRadioRow
-import com.winlator.ui.WinlatorSeekBar
 import com.winlator.ui.SettingsPaneFocusBridge
 import com.winlator.ui.controllerY
 import com.winlator.ui.requestFocusWhenReady
-import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.WinlatorTextField
 import com.winlator.ui.WinlatorVerticalDivider
 import com.winlator.ui.theme.WinlatorTheme
@@ -140,14 +135,6 @@ class SettingsFragment : Fragment() {
     private lateinit var preloaderDialog: PreloaderDialog
     private lateinit var preferences: SharedPreferences
     private var midiDeviceCallbackRegistered = false
-
-    private var cursorSpeed by mutableStateOf(100f)
-    private var cursorSize by mutableStateOf(100f)
-    private var cursorColor by mutableStateOf(0xffffff)
-    private var moveCursorToTouchpoint by mutableStateOf(false)
-    private var capturePointerOnExternalMouse by mutableStateOf(true)
-    private var mouseAcceleration by mutableStateOf(false)
-    private var mouseAccelerationAmount by mutableStateOf(1.5f)
 
     private var gamepadModels by mutableStateOf<List<GamepadHandler.GamepadModel>>(emptyList())
     private var gamepadModelIndex by mutableStateOf(0)
@@ -206,15 +193,6 @@ class SettingsFragment : Fragment() {
         preferences = MmkvPreferences.getDefault()
         val darkTheme = preferences.getInt("app_theme", APP_THEME_DARK.toInt()) != APP_THEME_LIGHT.toInt()
 
-        cursorSpeed = preferences.getFloat("cursor_speed", 1.0f) * 100
-        cursorSize = preferences.getFloat("cursor_scale", 1.0f) * 100
-        cursorColor = preferences.getInt("cursor_color", 0xffffff)
-
-        moveCursorToTouchpoint = preferences.getBoolean("move_cursor_to_touchpoint", false)
-        capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true)
-        mouseAcceleration = preferences.getBoolean("mouse_acceleration", false)
-        mouseAccelerationAmount = preferences.getFloat("mouse_acceleration_amount", 1.5f)
-
         openAndroidBrowserFromWine = preferences.getBoolean("open_android_browser_from_wine", true)
         useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false)
         enableBackgroundProtection = preferences.getBoolean("enable_background_protection", false)
@@ -252,20 +230,6 @@ class SettingsFragment : Fragment() {
             setContent {
                 WinlatorTheme(darkTheme = darkTheme) {
                     SettingsScreen(
-                        cursorSpeed = cursorSpeed,
-                        onCursorSpeedChange = { cursorSpeed = it },
-                        cursorSize = cursorSize,
-                        onCursorSizeChange = { cursorSize = it },
-                        cursorColor = cursorColor,
-                        onCursorColorChange = { cursorColor = it },
-                        moveCursorToTouchpoint = moveCursorToTouchpoint,
-                        onMoveCursorToTouchpointChange = { moveCursorToTouchpoint = it },
-                        capturePointerOnExternalMouse = capturePointerOnExternalMouse,
-                        onCapturePointerOnExternalMouseChange = { capturePointerOnExternalMouse = it },
-                        mouseAcceleration = mouseAcceleration,
-                        onMouseAccelerationChange = { mouseAcceleration = it },
-                        mouseAccelerationAmount = mouseAccelerationAmount,
-                        onMouseAccelerationAmountChange = { mouseAccelerationAmount = it },
                         gamepadModels = gamepadModels.map { it.name },
                         gamepadModelIndex = gamepadModelIndex,
                         onGamepadModelSelect = { gamepadModelIndex = it },
@@ -688,13 +652,6 @@ class SettingsFragment : Fragment() {
         editor.putString("soundfont", soundFontItems.getOrNull(soundFontIndex) ?: "")
         editor.putString("box64_version", StringUtils.parseIdentifier(box64VersionItems.getOrNull(box64VersionIndex)))
         editor.putString("box64_preset", box64Presets.getOrNull(box64PresetIndex)?.id)
-        editor.putBoolean("move_cursor_to_touchpoint", moveCursorToTouchpoint)
-        editor.putBoolean("capture_pointer_on_external_mouse", capturePointerOnExternalMouse)
-        editor.putBoolean("mouse_acceleration", mouseAcceleration)
-        editor.putFloat("mouse_acceleration_amount", mouseAccelerationAmount)
-        editor.putFloat("cursor_speed", cursorSpeed / 100.0f)
-        editor.putFloat("cursor_scale", cursorSize / 100.0f)
-        editor.putInt("cursor_color", cursorColor)
         editor.putBoolean("enable_wine_debug", enableWineDebug)
         editor.putInt("box64_logs", box64LogsIndex)
         editor.putBoolean("save_logs_to_file", saveLogsToFile)
@@ -746,24 +703,8 @@ class SettingsFragment : Fragment() {
     }
 }
 
-private val cursorColorPalette = listOf(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
-
 @Composable
 private fun SettingsScreen(
-    cursorSpeed: Float,
-    onCursorSpeedChange: (Float) -> Unit,
-    cursorSize: Float,
-    onCursorSizeChange: (Float) -> Unit,
-    cursorColor: Int,
-    onCursorColorChange: (Int) -> Unit,
-    moveCursorToTouchpoint: Boolean,
-    onMoveCursorToTouchpointChange: (Boolean) -> Unit,
-    capturePointerOnExternalMouse: Boolean,
-    onCapturePointerOnExternalMouseChange: (Boolean) -> Unit,
-    mouseAcceleration: Boolean,
-    onMouseAccelerationChange: (Boolean) -> Unit,
-    mouseAccelerationAmount: Float,
-    onMouseAccelerationAmountChange: (Float) -> Unit,
     gamepadModels: List<String>,
     gamepadModelIndex: Int,
     onGamepadModelSelect: (Int) -> Unit,
@@ -841,60 +782,10 @@ private fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             WinlatorCard {
-                WinlatorGroupTitle(stringResource(R.string.mouse))
-
-                WinlatorFieldLabel(R.string.cursor_speed)
-                WinlatorSeekBar(
-                    value = cursorSpeed,
-                    onValueChange = onCursorSpeedChange,
-                    valueRange = 10f..200f,
-                    suffix = "%",
-                    modifier = Modifier.focusRequester(firstItemFocus),
-                )
-
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        WinlatorFieldLabel(R.string.cursor_size)
-                        WinlatorSeekBar(
-                            value = cursorSize,
-                            onValueChange = onCursorSizeChange,
-                            valueRange = 100f..200f,
-                            step = 5f,
-                            suffix = "%",
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        WinlatorFieldLabel(R.string.color)
-                        WinlatorColorPicker(
-                            color = cursorColor,
-                            onColorChange = onCursorColorChange,
-                            palette = cursorColorPalette,
-                            modifier = Modifier.width(84.dp),
-                        )
-                    }
-                }
-
-                WinlatorCheckBoxRow(stringResource(R.string.move_cursor_to_touchpoint), moveCursorToTouchpoint, onMoveCursorToTouchpointChange)
-                WinlatorCheckBoxRow(stringResource(R.string.capture_pointer_on_external_mouse), capturePointerOnExternalMouse, onCapturePointerOnExternalMouseChange)
-                WinlatorCheckBoxRow(stringResource(R.string.mouse_acceleration), mouseAcceleration, onMouseAccelerationChange)
-                if (mouseAcceleration) {
-                    WinlatorFieldLabel(R.string.acceleration_amount)
-                    WinlatorSlider(
-                        value = mouseAccelerationAmount,
-                        onValueChange = onMouseAccelerationAmountChange,
-                        valueRange = 1.0f..2.0f,
-                        steps = 19,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            WinlatorCard {
                 WinlatorGroupTitle(stringResource(R.string.game_controllers))
 
                 WinlatorFieldLabel(R.string.gamepad_model)
-                WinlatorDropdown(gamepadModels, gamepadModelIndex, onGamepadModelSelect)
+                WinlatorDropdown(gamepadModels, gamepadModelIndex, onGamepadModelSelect, modifier = Modifier.focusRequester(firstItemFocus))
 
                 Row(
                     modifier = Modifier

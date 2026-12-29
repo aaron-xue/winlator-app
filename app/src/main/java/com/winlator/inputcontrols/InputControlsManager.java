@@ -218,8 +218,15 @@ public class InputControlsManager {
             int profileId = 0;
             String profileName = null;
             float cursorSpeed = Float.NaN;
+            float cursorScale = 1.0f;
+            int cursorColor = 0xffffff;
+            boolean moveCursorToTouchpoint = false;
+            boolean capturePointerOnExternalMouse = true;
+            boolean mouseAcceleration = false;
+            float mouseAccelerationAmount = 1.5f;
             boolean disableMouseInput = false;
             boolean hideMouseCursor = false;
+            boolean simTouchScreen = false;
             boolean template = false;
 
             reader.beginObject();
@@ -235,11 +242,32 @@ public class InputControlsManager {
                 else if (name.equals("cursorSpeed")) {
                     cursorSpeed = (float)reader.nextDouble();
                 }
+                else if (name.equals("cursorScale")) {
+                    cursorScale = (float)reader.nextDouble();
+                }
+                else if (name.equals("cursorColor")) {
+                    cursorColor = reader.nextInt();
+                }
+                else if (name.equals("moveCursorToTouchpoint")) {
+                    moveCursorToTouchpoint = reader.nextBoolean();
+                }
+                else if (name.equals("capturePointerOnExternalMouse")) {
+                    capturePointerOnExternalMouse = reader.nextBoolean();
+                }
+                else if (name.equals("mouseAcceleration")) {
+                    mouseAcceleration = reader.nextBoolean();
+                }
+                else if (name.equals("mouseAccelerationAmount")) {
+                    mouseAccelerationAmount = (float)reader.nextDouble();
+                }
                 else if (name.equals("disableMouseInput")) {
                     disableMouseInput = reader.nextBoolean();
                 }
                 else if (name.equals("hideMouseCursor")) {
                     hideMouseCursor = reader.nextBoolean();
+                }
+                else if (name.equals("simTouchScreen")) {
+                    simTouchScreen = reader.nextBoolean();
                 }
                 else if (name.equals("template")) {
                     template = reader.nextBoolean();
@@ -252,8 +280,15 @@ public class InputControlsManager {
             ControlsProfile profile = new ControlsProfile(context, profileId);
             profile.setName(profileName);
             profile.setCursorSpeed(cursorSpeed);
+            profile.setCursorScale(cursorScale);
+            profile.setCursorColor(cursorColor);
+            profile.setMoveCursorToTouchpoint(moveCursorToTouchpoint);
+            profile.setCapturePointerOnExternalMouse(capturePointerOnExternalMouse);
+            profile.setMouseAcceleration(mouseAcceleration);
+            profile.setMouseAccelerationAmount(mouseAccelerationAmount);
             profile.setDisableMouseInput(disableMouseInput);
             profile.setHideMouseCursor(hideMouseCursor);
+            profile.setSimTouchScreen(simTouchScreen);
             profile.setTemplate(template);
             return profile;
         }

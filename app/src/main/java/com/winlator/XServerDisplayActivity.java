@@ -1077,11 +1077,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMouseAcceleration(preferences.getBoolean("mouse_acceleration", false));
         touchpadView.setMouseAccelerationAmount(preferences.getFloat("mouse_acceleration_amount", 1.5f));
-        String moveCursorToTouchpoint = shortcut != null ? shortcut.getExtra("moveCursorToTouchpoint") : "";
-        touchpadView.setMoveCursorToTouchpoint(!moveCursorToTouchpoint.isEmpty()
-            ? moveCursorToTouchpoint.equals("1")
-            : preferences.getBoolean("move_cursor_to_touchpoint", false));
-        touchpadView.setSimTouchScreen(shortcut != null && shortcut.getExtra("simTouchScreen", "0").equals("1"));
+        touchpadView.setMoveCursorToTouchpoint(isMoveCursorToTouchpoint(null));
+        touchpadView.setSimTouchScreen(isSimTouchScreen(null));
+        touchpadView.setEnabled(!isDisableMouseInput(null));
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
         });
@@ -1325,8 +1323,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         touchpadView.setSensitivity(profile.getCursorSpeed() * globalCursorSpeed);
         touchpadView.setPointerButtonRightEnabled(false);
+        touchpadView.setMoveCursorToTouchpoint(isMoveCursorToTouchpoint(profile));
+        touchpadView.setSimTouchScreen(isSimTouchScreen(profile));
+        touchpadView.setMouseAcceleration(profile.isMouseAcceleration());
+        touchpadView.setMouseAccelerationAmount(profile.getMouseAccelerationAmount());
+        capturePointerOnExternalMouse = profile.isCapturePointerOnExternalMouse();
 
-        touchpadView.setEnabled(!profile.isDisableMouseInput());
+        VulkanRenderer renderer = xServerView.getRenderer();
+        renderer.setCursorColor(profile.getCursorColor());
+        renderer.setCursorScale(profile.getCursorScale());
+
+        touchpadView.setEnabled(!isDisableMouseInput(profile));
         updateCursorVisibility();
 
         winHandler.handleGamepadHotplug();
@@ -1340,16 +1347,49 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setPointerButtonLeftEnabled(true);
         touchpadView.setPointerButtonRightEnabled(true);
+        touchpadView.setMoveCursorToTouchpoint(isMoveCursorToTouchpoint(null));
+        touchpadView.setSimTouchScreen(isSimTouchScreen(null));
+        touchpadView.setMouseAcceleration(preferences.getBoolean("mouse_acceleration", false));
+        touchpadView.setMouseAccelerationAmount(preferences.getFloat("mouse_acceleration_amount", 1.5f));
+        capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
 
-        touchpadView.setEnabled(true);
+        VulkanRenderer renderer = xServerView.getRenderer();
+        renderer.setCursorColor(preferences.getInt("cursor_color", 0xffffff));
+        renderer.setCursorScale(preferences.getFloat("cursor_scale", 1.0f));
+
+        touchpadView.setEnabled(!isDisableMouseInput(null));
         updateCursorVisibility();
 
         winHandler.handleGamepadHotplug();
     }
 
+    private boolean isMoveCursorToTouchpoint(ControlsProfile profile) {
+        String value = shortcut != null ? shortcut.getExtra("moveCursorToTouchpoint") : "";
+        if (!value.isEmpty()) return value.equals("1");
+        return profile != null ? profile.isMoveCursorToTouchpoint() : preferences.getBoolean("move_cursor_to_touchpoint", false);
+    }
+
+    private boolean isSimTouchScreen(ControlsProfile profile) {
+        String value = shortcut != null ? shortcut.getExtra("simTouchScreen") : "";
+        if (!value.isEmpty()) return value.equals("1");
+        return profile != null && profile.isSimTouchScreen();
+    }
+
+    private boolean isDisableMouseInput(ControlsProfile profile) {
+        String value = shortcut != null ? shortcut.getExtra("disableMouseInput") : "";
+        if (!value.isEmpty()) return value.equals("1");
+        return profile != null && profile.isDisableMouseInput();
+    }
+
+    private boolean isHideMouseCursor(ControlsProfile profile) {
+        String value = shortcut != null ? shortcut.getExtra("hideMouseCursor") : "";
+        if (!value.isEmpty()) return value.equals("1");
+        return profile != null && profile.isHideMouseCursor();
+    }
+
     private void updateCursorVisibility() {
         ControlsProfile profile = inputControlsView.getProfile();
-        xServerView.getRenderer().setCursorVisible(profile == null || profile.isCursorVisible());
+        xServerView.getRenderer().setCursorVisible(!isDisableMouseInput(profile) && !isHideMouseCursor(profile));
     }
 
     private void extractGraphicsDriverFiles() {

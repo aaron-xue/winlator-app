@@ -425,27 +425,30 @@ fun WinlatorActionIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
     val interactionSource = remember { MutableInteractionSource() }
+    val tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
     Box(
         modifier = modifier
             .size(WinlatorDimens.IconButtonSize)
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), shape)
-            .winlatorFocusRing(interactionSource, shape)
+            .border(1.dp, tint.copy(alpha = 0.4f), shape)
+            .winlatorFocusRing(interactionSource, shape, enabled)
             .clickable(
                 interactionSource = interactionSource,
-                indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                indication = rememberRipple(color = tint),
+                enabled = enabled,
                 onClick = onClick,
             )
-            .controllerConfirm { onClick() },
+            .controllerConfirm(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = tint,
             modifier = Modifier.size(WinlatorDimens.IconSize),
         )
     }
@@ -565,28 +568,31 @@ fun WinlatorOutlinedButton(
     modifier: Modifier = Modifier,
     tone: Color = MaterialTheme.colorScheme.primary,
     minWidth: Dp = WinlatorDimens.OutlinedButtonMinWidth,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerButton)
     val interactionSource = remember { MutableInteractionSource() }
+    val effectiveTone = if (enabled) tone else tone.copy(alpha = 0.4f)
     Box(
         modifier = modifier
             .widthIn(min = minWidth)
             .height(WinlatorDimens.CompactControlHeight)
             .clip(shape)
-            .border(1.dp, tone.copy(alpha = 0.4f), shape)
-            .winlatorFocusRing(interactionSource, shape)
+            .border(1.dp, effectiveTone.copy(alpha = 0.4f), shape)
+            .winlatorFocusRing(interactionSource, shape, enabled)
             .clickable(
                 interactionSource = interactionSource,
-                indication = rememberRipple(color = tone),
+                indication = rememberRipple(color = effectiveTone),
+                enabled = enabled,
                 onClick = onClick,
             )
-            .controllerConfirm { onClick() }
+            .controllerConfirm(enabled = enabled) { onClick() }
             .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            color = tone,
+            color = effectiveTone,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -1073,9 +1079,11 @@ fun WinlatorSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
     val interactionSource = remember { MutableInteractionSource() }
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -1083,14 +1091,15 @@ fun WinlatorSlider(
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
+        enabled = enabled,
         modifier = modifier
             .clip(shape)
-            .winlatorFocusRing(interactionSource, shape),
+            .winlatorFocusRing(interactionSource, shape, enabled),
         colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.primary,
-            activeTrackColor = MaterialTheme.colorScheme.primary,
+            thumbColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            activeTrackColor = activeColor,
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-            activeTickColor = MaterialTheme.colorScheme.primary,
+            activeTickColor = activeColor,
             inactiveTickColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
     )
@@ -1207,6 +1216,7 @@ fun WinlatorColorPicker(
     onColorChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     palette: List<Int> = DEFAULT_COLOR_PALETTE,
+    enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(WinlatorDimens.CornerSmall)
@@ -1220,12 +1230,13 @@ fun WinlatorColorPicker(
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                .winlatorFocusRing(interactionSource, shape)
+                .winlatorFocusRing(interactionSource, shape, enabled)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = rememberRipple(color = MaterialTheme.colorScheme.primary),
+                    enabled = enabled,
                 ) { expanded = true }
-                .controllerConfirm { expanded = true }
+                .controllerConfirm(enabled = enabled) { expanded = true }
                 .padding(horizontal = WinlatorDimens.ControlPaddingHorizontal),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -1240,7 +1251,7 @@ fun WinlatorColorPicker(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = "\u25BE",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
                 fontSize = 12.sp,
             )
         }

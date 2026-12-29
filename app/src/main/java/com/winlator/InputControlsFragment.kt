@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,14 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import com.winlator.core.MmkvPreferences
-import com.winlator.contentdialog.ContentDialog
 import com.winlator.contentdialog.ComposeConfirmDialog
 import com.winlator.contentdialog.TextPromptDialog
 import com.winlator.core.AppUtils
 import com.winlator.core.FileUtils
-import com.winlator.core.Network
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
@@ -60,6 +55,7 @@ import com.winlator.ui.DirectoryPickerDialog
 import com.winlator.ui.WinlatorActionIconButton
 import com.winlator.ui.WinlatorCard
 import com.winlator.ui.WinlatorCheckBoxRow
+import com.winlator.ui.WinlatorColorPicker
 import com.winlator.ui.WinlatorDimens
 import com.winlator.ui.WinlatorDropdown
 import com.winlator.ui.WinlatorGroupTitle
@@ -69,17 +65,11 @@ import com.winlator.ui.WinlatorOutlinedButton
 import com.winlator.ui.WinlatorSlider
 import com.winlator.ui.theme.WinlatorTheme
 import com.winlator.widget.InputControlsView
-import kotlinx.coroutines.launch
-import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
 class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
-    companion object {
-        private const val INPUT_CONTROLS_URL = "https://raw.githubusercontent.com/brunodev85/winlator/main/input_controls/%s"
-    }
-
     private lateinit var manager: InputControlsManager
     private var currentProfile by mutableStateOf<ControlsProfile?>(null)
     private var profiles by mutableStateOf<List<ControlsProfile>>(emptyList())
@@ -119,12 +109,17 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
                         onDuplicateProfile = ::duplicateProfile,
                         onRemoveProfile = ::removeProfile,
                         onImportOpenFile = ::openProfileFile,
-                        onImportDownload = ::downloadProfileList,
                         onExportProfile = ::exportProfile,
                         onOpenControlsEditor = ::openControlsEditor,
                         onControllerClick = ::openControllerBindings,
                         onControllerRemove = ::removeController,
                         onCursorSpeedChanged = ::onCursorSpeedChanged,
+                        onCursorScaleChanged = ::onCursorScaleChanged,
+                        onCursorColorChanged = ::onCursorColorChanged,
+                        onMoveCursorToTouchpointChanged = ::onMoveCursorToTouchpointChanged,
+                        onCapturePointerOnExternalMouseChanged = ::onCapturePointerOnExternalMouseChanged,
+                        onMouseAccelerationChanged = ::onMouseAccelerationChanged,
+                        onMouseAccelerationAmountChanged = ::onMouseAccelerationAmountChanged,
                         onOverlayOpacityChanged = { value ->
                             preferences.edit().putFloat("overlay_opacity", value / 100f).apply()
                         },
@@ -213,44 +208,6 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         )
     }
 
-    private fun downloadSelectedProfiles(items: Array<String>, positions: ArrayList<Int>) {
-        val activity = requireActivity() as BaseActivity
-        activity.preloaderDialog.show(R.string.downloading_file)
-        currentProfile = null
-        viewLifecycleOwner.lifecycleScope.launch {
-            for (position in positions) {
-                val content = Network.downloadString(String.format(INPUT_CONTROLS_URL, items[position]))
-                try {
-                    if (content != null) manager.importProfile(JSONObject(content))
-                }
-                catch (e: JSONException) {}
-            }
-            activity.preloaderDialog.close()
-            profiles = manager.getProfiles()
-            controllers = loadControllers()
-        }
-    }
-
-    private fun downloadProfileList() {
-        val activity = requireActivity() as BaseActivity
-        activity.preloaderDialog.show(R.string.loading)
-        viewLifecycleOwner.lifecycleScope.launch {
-            val content = Network.downloadString(String.format(INPUT_CONTROLS_URL, "index.txt"))
-            activity.preloaderDialog.close()
-            if (content != null) {
-                val items = content.split("\n").toTypedArray()
-                ContentDialog.showSelectionList(activity, R.string.import_profile, items, true) { positions ->
-                    if (positions.isNotEmpty()) {
-                        ComposeConfirmDialog.show(activity, R.string.do_you_want_to_download_the_selected_profiles) {
-                            downloadSelectedProfiles(items, positions)
-                        }
-                    }
-                }
-            }
-            else AppUtils.showToast(activity, R.string.a_network_error_occurred)
-        }
-    }
-
     private fun exportProfile() {
         val context = requireContext()
         val profile = currentProfile
@@ -308,6 +265,48 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         }
     }
 
+    private fun onCursorScaleChanged(percent: Float) {
+        currentProfile?.let {
+            it.setCursorScale(percent / 100f)
+            it.save()
+        }
+    }
+
+    private fun onCursorColorChanged(color: Int) {
+        currentProfile?.let {
+            it.setCursorColor(color)
+            it.save()
+        }
+    }
+
+    private fun onMoveCursorToTouchpointChanged(enabled: Boolean) {
+        currentProfile?.let {
+            it.setMoveCursorToTouchpoint(enabled)
+            it.save()
+        }
+    }
+
+    private fun onCapturePointerOnExternalMouseChanged(enabled: Boolean) {
+        currentProfile?.let {
+            it.setCapturePointerOnExternalMouse(enabled)
+            it.save()
+        }
+    }
+
+    private fun onMouseAccelerationChanged(enabled: Boolean) {
+        currentProfile?.let {
+            it.setMouseAcceleration(enabled)
+            it.save()
+        }
+    }
+
+    private fun onMouseAccelerationAmountChanged(value: Float) {
+        currentProfile?.let {
+            it.setMouseAccelerationAmount(value)
+            it.save()
+        }
+    }
+
     private fun loadControllers(): List<ExternalController> {
         val connectedControllers = ExternalController.getControllers()
         val result = ArrayList<ExternalController>()
@@ -318,6 +317,8 @@ class InputControlsFragment(private val selectedProfileId: Int) : Fragment() {
         return result
     }
 }
+
+private val cursorColorPalette = listOf(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6)
 
 @Composable
 private fun InputControlsScreen(
@@ -331,12 +332,17 @@ private fun InputControlsScreen(
     onDuplicateProfile: () -> Unit,
     onRemoveProfile: () -> Unit,
     onImportOpenFile: () -> Unit,
-    onImportDownload: () -> Unit,
     onExportProfile: () -> Unit,
     onOpenControlsEditor: () -> Unit,
     onControllerClick: (ExternalController) -> Unit,
     onControllerRemove: (ExternalController) -> Unit,
     onCursorSpeedChanged: (Float) -> Unit,
+    onCursorScaleChanged: (Float) -> Unit,
+    onCursorColorChanged: (Int) -> Unit,
+    onMoveCursorToTouchpointChanged: (Boolean) -> Unit,
+    onCapturePointerOnExternalMouseChanged: (Boolean) -> Unit,
+    onMouseAccelerationChanged: (Boolean) -> Unit,
+    onMouseAccelerationAmountChanged: (Float) -> Unit,
     onOverlayOpacityChanged: (Float) -> Unit,
 ) {
     Column(
@@ -370,6 +376,36 @@ private fun InputControlsScreen(
         }
 
         WinlatorCard {
+            Row(Modifier.fillMaxWidth()) {
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.import_profile),
+                    onClick = onImportOpenFile,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(WinlatorDimens.InlineSpacing))
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.export_profile),
+                    onClick = onExportProfile,
+                    modifier = Modifier.weight(1f),
+                    enabled = currentProfile != null,
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                WinlatorOutlinedButton(
+                    text = stringResource(R.string.controls_editor),
+                    onClick = onOpenControlsEditor,
+                    enabled = currentProfile != null,
+                )
+            }
+        }
+
+        WinlatorCard {
             WinlatorGroupTitle(stringResource(R.string.mouse))
 
             Text(
@@ -385,7 +421,49 @@ private fun InputControlsScreen(
                 valueRange = 10f..250f,
                 onValueChangeFinished = { onCursorSpeedChanged(cursorSpeed) },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = currentProfile != null,
             )
+
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.cursor_size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    var cursorScale by remember(currentProfile) { mutableStateOf((currentProfile?.getCursorScale() ?: 1f) * 100f) }
+                    WinlatorSlider(
+                        value = cursorScale,
+                        onValueChange = { cursorScale = it },
+                        valueRange = 100f..200f,
+                        steps = 19,
+                        onValueChangeFinished = { onCursorScaleChanged(cursorScale) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = currentProfile != null,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.color),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    var cursorColor by remember(currentProfile) { mutableStateOf(currentProfile?.getCursorColor() ?: 0xffffff) }
+                    WinlatorColorPicker(
+                        color = cursorColor,
+                        onColorChange = { color ->
+                            cursorColor = color
+                            onCursorColorChanged(color)
+                        },
+                        palette = cursorColorPalette,
+                        modifier = Modifier.width(84.dp),
+                        enabled = currentProfile != null,
+                    )
+                }
+            }
 
             Text(
                 text = stringResource(R.string.overlay_opacity),
@@ -401,12 +479,68 @@ private fun InputControlsScreen(
                 steps = 17,
                 onValueChangeFinished = { onOverlayOpacityChanged(overlayOpacity) },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = currentProfile != null,
             )
 
+            var moveCursorToTouchpoint by remember(currentProfile) { mutableStateOf(currentProfile?.isMoveCursorToTouchpoint ?: false) }
+            CheckBoxRow(
+                text = stringResource(R.string.move_cursor_to_touchpoint),
+                checked = moveCursorToTouchpoint,
+                enabled = currentProfile != null,
+                onCheckedChange = { checked ->
+                    moveCursorToTouchpoint = checked
+                    onMoveCursorToTouchpointChanged(checked)
+                },
+            )
+
+            var capturePointerOnExternalMouse by remember(currentProfile) { mutableStateOf(currentProfile?.isCapturePointerOnExternalMouse ?: true) }
+            CheckBoxRow(
+                text = stringResource(R.string.capture_pointer_on_external_mouse),
+                checked = capturePointerOnExternalMouse,
+                enabled = currentProfile != null,
+                onCheckedChange = { checked ->
+                    capturePointerOnExternalMouse = checked
+                    onCapturePointerOnExternalMouseChanged(checked)
+                },
+            )
+
+            var mouseAcceleration by remember(currentProfile) { mutableStateOf(currentProfile?.isMouseAcceleration ?: false) }
+            CheckBoxRow(
+                text = stringResource(R.string.mouse_acceleration),
+                checked = mouseAcceleration,
+                enabled = currentProfile != null,
+                onCheckedChange = { checked ->
+                    mouseAcceleration = checked
+                    onMouseAccelerationChanged(checked)
+                },
+            )
+
+            if (mouseAcceleration) {
+                Text(
+                    text = stringResource(R.string.acceleration_amount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                var mouseAccelerationAmount by remember(currentProfile) { mutableStateOf(currentProfile?.getMouseAccelerationAmount() ?: 1.5f) }
+                WinlatorSlider(
+                    value = mouseAccelerationAmount,
+                    onValueChange = { mouseAccelerationAmount = it },
+                    valueRange = 1.0f..2.0f,
+                    steps = 19,
+                    onValueChangeFinished = { onMouseAccelerationAmountChanged(mouseAccelerationAmount) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = currentProfile != null,
+                )
+            }
+
+            var disableMouseInput by remember(currentProfile) { mutableStateOf(currentProfile?.isDisableMouseInput ?: false) }
             CheckBoxRow(
                 text = stringResource(R.string.disable_mouse_input),
-                checked = currentProfile?.isDisableMouseInput ?: false,
+                checked = disableMouseInput,
+                enabled = currentProfile != null,
                 onCheckedChange = { checked ->
+                    disableMouseInput = checked
                     currentProfile?.let {
                         it.setDisableMouseInput(checked)
                         it.save()
@@ -414,63 +548,33 @@ private fun InputControlsScreen(
                 },
             )
 
+            var hideMouseCursor by remember(currentProfile) { mutableStateOf(currentProfile?.isHideMouseCursor ?: false) }
             CheckBoxRow(
                 text = stringResource(R.string.hide_mouse_cursor),
-                checked = currentProfile?.isHideMouseCursor ?: false,
+                checked = hideMouseCursor,
                 enabled = currentProfile != null,
                 onCheckedChange = { checked ->
+                    hideMouseCursor = checked
                     currentProfile?.let {
                         it.setHideMouseCursor(checked)
                         it.save()
                     }
                 },
             )
-        }
 
-        WinlatorCard {
-            Row(Modifier.fillMaxWidth()) {
-                var importMenuExpanded by remember { mutableStateOf(false) }
-                Box(Modifier.weight(1f)) {
-                    WinlatorOutlinedButton(
-                        text = stringResource(R.string.import_profile),
-                        onClick = { importMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    DropdownMenu(
-                        expanded = importMenuExpanded,
-                        onDismissRequest = { importMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.open_file)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_folder_open), null) },
-                            onClick = { importMenuExpanded = false; onImportOpenFile() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.download_file)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_download), null) },
-                            onClick = { importMenuExpanded = false; onImportDownload() },
-                        )
+            var simTouchScreen by remember(currentProfile) { mutableStateOf(currentProfile?.isSimTouchScreen ?: false) }
+            CheckBoxRow(
+                text = stringResource(R.string.simulate_touch_screen),
+                checked = simTouchScreen,
+                enabled = currentProfile != null,
+                onCheckedChange = { checked ->
+                    simTouchScreen = checked
+                    currentProfile?.let {
+                        it.setSimTouchScreen(checked)
+                        it.save()
                     }
-                }
-                Spacer(Modifier.width(WinlatorDimens.InlineSpacing))
-                WinlatorOutlinedButton(
-                    text = stringResource(R.string.export_profile),
-                    onClick = onExportProfile,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Box(
-                Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                WinlatorOutlinedButton(
-                    text = stringResource(R.string.controls_editor),
-                    onClick = onOpenControlsEditor,
-                )
-            }
+                },
+            )
         }
 
         WinlatorCard {
@@ -495,6 +599,7 @@ private fun InputControlsScreen(
                     ControllerListItem(
                         controller = controller,
                         bindingsText = bindingsText,
+                        enabled = currentProfile != null,
                         onClick = { onControllerClick(controller) },
                         onRemove = { onControllerRemove(controller) },
                     )
@@ -539,17 +644,17 @@ private fun ProfileRow(
             horizontalArrangement = Arrangement.spacedBy(WinlatorDimens.InlineSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ActionIconButton(R.drawable.icon_add, onAddProfile)
-            ActionIconButton(R.drawable.icon_edit, onEditProfile)
-            ActionIconButton(R.drawable.icon_duplicate, onDuplicateProfile)
-            ActionIconButton(R.drawable.icon_remove, onRemoveProfile)
+            ActionIconButton(R.drawable.icon_add, onClick = onAddProfile)
+            ActionIconButton(R.drawable.icon_edit, enabled = currentProfile != null, onClick = onEditProfile)
+            ActionIconButton(R.drawable.icon_duplicate, enabled = currentProfile != null, onClick = onDuplicateProfile)
+            ActionIconButton(R.drawable.icon_remove, enabled = currentProfile != null, onClick = onRemoveProfile)
         }
     }
 }
 
 @Composable
-private fun ActionIconButton(iconRes: Int, onClick: () -> Unit) {
-    WinlatorActionIconButton(iconRes = iconRes, onClick = onClick)
+private fun ActionIconButton(iconRes: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    WinlatorActionIconButton(iconRes = iconRes, onClick = onClick, enabled = enabled)
 }
 
 @Composable
@@ -571,13 +676,14 @@ private fun CheckBoxRow(
 private fun ControllerListItem(
     controller: ExternalController,
     bindingsText: String,
+    enabled: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -591,7 +697,7 @@ private fun ControllerListItem(
         Column(Modifier.weight(1f)) {
             Text(
                 text = controller.name,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -604,10 +710,10 @@ private fun ControllerListItem(
             Icon(
                 painter = painterResource(R.drawable.icon_remove),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
                 modifier = Modifier
                     .size(40.dp, 36.dp)
-                    .clickable(onClick = onRemove),
+                    .clickable(enabled = enabled, onClick = onRemove),
             )
         }
     }

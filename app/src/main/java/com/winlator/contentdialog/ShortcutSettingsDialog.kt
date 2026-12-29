@@ -281,6 +281,8 @@ class ShortcutSettingsDialog(
             mutableStateOf(resolveControlsProfilePosition(controlsProfiles, shortcut.getExtra("controlsProfile", "0")))
         }
 
+        val selectedControlsProfile = if (controlsProfilePosition > 0) controlsProfiles[controlsProfilePosition - 1] else null
+
         // DInput mapper type
         var dinputMapperTypePosition by remember {
             mutableStateOf(
@@ -293,13 +295,49 @@ class ShortcutSettingsDialog(
         var moveCursorToTouchpoint by remember {
             val extra = shortcut.getExtra("moveCursorToTouchpoint")
             mutableStateOf(
-                if (extra.isEmpty()) MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
-                else extra == "1"
+                when {
+                    extra.isNotEmpty() -> extra == "1"
+                    selectedControlsProfile != null -> selectedControlsProfile.isMoveCursorToTouchpoint
+                    else -> MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
+                }
             )
         }
 
         // Simulate touch screen
-        var simTouchScreen by remember { mutableStateOf(shortcut.getExtra("simTouchScreen", "0") == "1") }
+        var simTouchScreen by remember {
+            val extra = shortcut.getExtra("simTouchScreen")
+            mutableStateOf(
+                when {
+                    extra.isNotEmpty() -> extra == "1"
+                    selectedControlsProfile != null -> selectedControlsProfile.isSimTouchScreen
+                    else -> false
+                }
+            )
+        }
+
+        // Disable mouse input
+        var disableMouseInput by remember {
+            val extra = shortcut.getExtra("disableMouseInput")
+            mutableStateOf(
+                when {
+                    extra.isNotEmpty() -> extra == "1"
+                    selectedControlsProfile != null -> selectedControlsProfile.isDisableMouseInput
+                    else -> false
+                }
+            )
+        }
+
+        // Hide mouse cursor
+        var hideMouseCursor by remember {
+            val extra = shortcut.getExtra("hideMouseCursor")
+            mutableStateOf(
+                when {
+                    extra.isNotEmpty() -> extra == "1"
+                    selectedControlsProfile != null -> selectedControlsProfile.isHideMouseCursor
+                    else -> false
+                }
+            )
+        }
 
         // Force fullscreen
         var forceFullscreen by remember { mutableStateOf(shortcut.getExtra("forceFullscreen", "0") == "1") }
@@ -430,10 +468,20 @@ class ShortcutSettingsDialog(
             val dinputMapperType = dinputMapperTypePosition
             shortcut.putExtra("dinputMapperType", if (dinputMapperType != GamepadHandler.DINPUT_MAPPER_TYPE_XINPUT.toInt()) dinputMapperType.toString() else null)
 
-            val moveCursorToTouchpointDefault = MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
+            val selectedProfile = if (controlsProfilePosition > 0) controlsProfiles[controlsProfilePosition - 1] else null
+
+            val moveCursorToTouchpointDefault = selectedProfile?.isMoveCursorToTouchpoint
+                ?: MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
             shortcut.putExtra("moveCursorToTouchpoint", if (moveCursorToTouchpoint != moveCursorToTouchpointDefault) (if (moveCursorToTouchpoint) "1" else "0") else null)
 
-            shortcut.putExtra("simTouchScreen", if (simTouchScreen) "1" else null)
+            val simTouchScreenDefault = selectedProfile?.isSimTouchScreen ?: false
+            shortcut.putExtra("simTouchScreen", if (simTouchScreen != simTouchScreenDefault) (if (simTouchScreen) "1" else "0") else null)
+
+            val disableMouseInputDefault = selectedProfile?.isDisableMouseInput ?: false
+            shortcut.putExtra("disableMouseInput", if (disableMouseInput != disableMouseInputDefault) (if (disableMouseInput) "1" else "0") else null)
+
+            val hideMouseCursorDefault = selectedProfile?.isHideMouseCursor ?: false
+            shortcut.putExtra("hideMouseCursor", if (hideMouseCursor != hideMouseCursorDefault) (if (hideMouseCursor) "1" else "0") else null)
 
             shortcut.saveData()
             if (shortcut.name != enteredName && enteredName.isNotEmpty()) renameShortcut(enteredName)
@@ -761,7 +809,14 @@ class ShortcutSettingsDialog(
                                             label = context.getString(R.string.profile),
                                             options = controlsProfileOptions,
                                             selectedIndex = controlsProfilePosition,
-                                            onSelected = { controlsProfilePosition = it },
+                                            onSelected = {
+                                                controlsProfilePosition = it
+                                                val profile = if (it > 0) controlsProfiles[it - 1] else null
+                                                moveCursorToTouchpoint = profile?.isMoveCursorToTouchpoint ?: MmkvPreferences.getDefault().getBoolean("move_cursor_to_touchpoint", false)
+                                                simTouchScreen = profile?.isSimTouchScreen ?: false
+                                                disableMouseInput = profile?.isDisableMouseInput ?: false
+                                                hideMouseCursor = profile?.isHideMouseCursor ?: false
+                                            },
                                         )
                                         DropdownField(
                                             label = context.getString(R.string.directinput_mapper_type),
@@ -779,6 +834,18 @@ class ShortcutSettingsDialog(
                                             text = context.getString(R.string.simulate_touch_screen),
                                             checked = simTouchScreen,
                                             onCheckedChange = { simTouchScreen = it },
+                                            rowClickable = true,
+                                        )
+                                        WinlatorCheckBoxRow(
+                                            text = context.getString(R.string.disable_mouse_input),
+                                            checked = disableMouseInput,
+                                            onCheckedChange = { disableMouseInput = it },
+                                            rowClickable = true,
+                                        )
+                                        WinlatorCheckBoxRow(
+                                            text = context.getString(R.string.hide_mouse_cursor),
+                                            checked = hideMouseCursor,
+                                            onCheckedChange = { hideMouseCursor = it },
                                             rowClickable = true,
                                         )
                                     }

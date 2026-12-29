@@ -20,8 +20,15 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
     public final int id;
     private String name;
     private float cursorSpeed = 1.0f;
+    private float cursorScale = 1.0f;
+    private int cursorColor = 0xffffff;
+    private boolean moveCursorToTouchpoint = false;
+    private boolean capturePointerOnExternalMouse = true;
+    private boolean mouseAcceleration = false;
+    private float mouseAccelerationAmount = 1.5f;
     private boolean disableMouseInput = false;
     private boolean hideMouseCursor;
+    private boolean simTouchScreen;
     private final ArrayList<ControlElement> elements = new ArrayList<>();
     private final ArrayList<ExternalController> controllers = new ArrayList<>();
     private final List<ControlElement> immutableElements = Collections.unmodifiableList(elements);
@@ -66,6 +73,54 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
         this.cursorSpeed = cursorSpeed;
     }
 
+    public float getCursorScale() {
+        return cursorScale;
+    }
+
+    public void setCursorScale(float cursorScale) {
+        this.cursorScale = cursorScale;
+    }
+
+    public int getCursorColor() {
+        return cursorColor;
+    }
+
+    public void setCursorColor(int cursorColor) {
+        this.cursorColor = cursorColor;
+    }
+
+    public boolean isMoveCursorToTouchpoint() {
+        return moveCursorToTouchpoint;
+    }
+
+    public void setMoveCursorToTouchpoint(boolean moveCursorToTouchpoint) {
+        this.moveCursorToTouchpoint = moveCursorToTouchpoint;
+    }
+
+    public boolean isCapturePointerOnExternalMouse() {
+        return capturePointerOnExternalMouse;
+    }
+
+    public void setCapturePointerOnExternalMouse(boolean capturePointerOnExternalMouse) {
+        this.capturePointerOnExternalMouse = capturePointerOnExternalMouse;
+    }
+
+    public boolean isMouseAcceleration() {
+        return mouseAcceleration;
+    }
+
+    public void setMouseAcceleration(boolean mouseAcceleration) {
+        this.mouseAcceleration = mouseAcceleration;
+    }
+
+    public float getMouseAccelerationAmount() {
+        return mouseAccelerationAmount;
+    }
+
+    public void setMouseAccelerationAmount(float mouseAccelerationAmount) {
+        this.mouseAccelerationAmount = mouseAccelerationAmount;
+    }
+
     public boolean isDisableMouseInput() {
         return disableMouseInput;
     }
@@ -80,6 +135,14 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
 
     public void setHideMouseCursor(boolean hideMouseCursor) {
         this.hideMouseCursor = hideMouseCursor;
+    }
+
+    public boolean isSimTouchScreen() {
+        return simTouchScreen;
+    }
+
+    public void setSimTouchScreen(boolean simTouchScreen) {
+        this.simTouchScreen = simTouchScreen;
     }
 
     public boolean isCursorVisible() {
@@ -181,8 +244,15 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
             data.put("id", id);
             data.put("name", name);
             data.put("cursorSpeed", Float.valueOf(cursorSpeed));
+            data.put("cursorScale", Float.valueOf(cursorScale));
+            data.put("cursorColor", cursorColor);
+            data.put("mouseAccelerationAmount", Float.valueOf(mouseAccelerationAmount));
+            if (moveCursorToTouchpoint) data.put("moveCursorToTouchpoint", true);
+            if (!capturePointerOnExternalMouse) data.put("capturePointerOnExternalMouse", false);
+            if (mouseAcceleration) data.put("mouseAcceleration", true);
             if (disableMouseInput) data.put("disableMouseInput", disableMouseInput);
             if (hideMouseCursor) data.put("hideMouseCursor", true);
+            if (simTouchScreen) data.put("simTouchScreen", true);
             if (template) data.put("template", true);
 
             JSONArray elementsJSONArray = new JSONArray();
