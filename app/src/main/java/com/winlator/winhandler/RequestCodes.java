@@ -24,4 +24,5 @@ abstract class RequestCodes {
     public static final byte SHOW_WINDOW = 20;
     public static final byte GET_EXECUTABLE_PATH = 21;
     public static final byte PRE_EXEC = 22;
+    public static final byte SHOW_SOFT_KEYBOARD = 23;
 }

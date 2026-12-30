@@ -4,6 +4,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 import com.winlator.XServerDisplayActivity;
+import com.winlator.core.AppUtils;
 import com.winlator.core.Callback;
 import com.winlator.core.DefaultVersion;
 import com.winlator.core.FileUtils;
@@ -419,6 +420,10 @@ public class WinHandler {
                     if (onPreExecListener != null) shouldExit = onPreExecListener.onPreExec(path);
                 }
                 sendPacket(port, new byte[]{(byte)(shouldExit ? 1 : 0)});
+                break;
+            }
+            case RequestCodes.SHOW_SOFT_KEYBOARD: {
+                activity.runOnUiThread(() -> AppUtils.showKeyboard(activity));
                 break;
             }
         }
