@@ -52,6 +52,7 @@ class ContainersFragment : Fragment() {
                         onAddContainer = ::addContainer,
                         onRun = ::runContainer,
                         onOpenFileManager = { (activity as BaseActivity).openFileManager(it) },
+                        onOpenRegistryEditor = ::openRegistryEditor,
                         onEdit = { ContainerSettingsComposeDialog(requireActivity(), it.id).show { reloadContainers() } },
                         onDuplicate = ::duplicateContainer,
                         onRemove = ::removeContainer,
@@ -69,6 +70,12 @@ class ContainersFragment : Fragment() {
 
     private fun runContainer(container: Container) {
         val intent = Intent(requireActivity(), XServerDisplayActivity::class.java)
+        intent.putExtra("container_id", container.id)
+        requireActivity().startActivity(intent)
+    }
+
+    private fun openRegistryEditor(container: Container) {
+        val intent = Intent(requireActivity(), ContainerRegistryEditorActivity::class.java)
         intent.putExtra("container_id", container.id)
         requireActivity().startActivity(intent)
     }

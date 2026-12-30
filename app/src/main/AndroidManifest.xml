@@ -63,6 +63,11 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
 
+        <activity android:name="com.winlator.ContainerRegistryEditorActivity"
+            android:theme="@style/AppThemeFullscreenDark"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
         <!-- Needed for keep the container alive when in background or the device is locked. -->
         <service
             android:name="com.winlator.services.ForegroundService"

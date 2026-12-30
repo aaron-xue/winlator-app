@@ -57,6 +57,7 @@ fun ContainersScreen(
     onAddContainer: () -> Unit,
     onRun: (Container) -> Unit,
     onOpenFileManager: (Container) -> Unit,
+    onOpenRegistryEditor: (Container) -> Unit,
     onEdit: (Container) -> Unit,
     onDuplicate: (Container) -> Unit,
     onRemove: (Container) -> Unit,
@@ -110,6 +111,7 @@ fun ContainersScreen(
                                                 onRun = { onRun(container) },
                                                 onEdit = { onEdit(container) },
                                                 onOpenFileManager = { onOpenFileManager(container) },
+                                                onOpenRegistryEditor = { onOpenRegistryEditor(container) },
                                                 onDuplicate = { onDuplicate(container) },
                                                 onRemove = { onRemove(container) },
                                                 onInfo = { onInfo(container) },
@@ -182,6 +184,7 @@ private fun ContainerCard(
     onRun: () -> Unit,
     onEdit: () -> Unit,
     onOpenFileManager: () -> Unit,
+    onOpenRegistryEditor: () -> Unit,
     onDuplicate: () -> Unit,
     onRemove: () -> Unit,
     onInfo: () -> Unit,
@@ -225,25 +228,31 @@ private fun ContainerCard(
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.file_manager)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_file_manager), null) },
+                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_file_manager), null, modifier = Modifier.size(24.dp)) },
                     onClick = { menuExpanded = false; onOpenFileManager() },
                     modifier = Modifier.controllerConfirm { menuExpanded = false; onOpenFileManager() },
                 )
                 DropdownMenuItem(
+                    text = { Text(stringResource(R.string.registry_editor)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.icon_registry), null, modifier = Modifier.size(24.dp)) },
+                    onClick = { menuExpanded = false; onOpenRegistryEditor() },
+                    modifier = Modifier.controllerConfirm { menuExpanded = false; onOpenRegistryEditor() },
+                )
+                DropdownMenuItem(
                     text = { Text(stringResource(R.string.duplicate)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_duplicate), null) },
+                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_duplicate), null, modifier = Modifier.size(24.dp)) },
                     onClick = { menuExpanded = false; onDuplicate() },
                     modifier = Modifier.controllerConfirm { menuExpanded = false; onDuplicate() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.storage_info)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_info), null) },
+                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_info), null, modifier = Modifier.size(24.dp)) },
                     onClick = { menuExpanded = false; onInfo() },
                     modifier = Modifier.controllerConfirm { menuExpanded = false; onInfo() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, tint = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(painterResource(R.drawable.icon_popup_menu_remove), null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.error) },
                     onClick = { menuExpanded = false; onRemove() },
                     modifier = Modifier.controllerConfirm { menuExpanded = false; onRemove() },
                 )
