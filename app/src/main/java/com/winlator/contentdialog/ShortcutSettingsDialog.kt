@@ -681,9 +681,10 @@ class ShortcutSettingsDialog(
                                             Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f))
+                                            FieldLabel(context.getString(R.string.dxwrapper), Modifier.weight(1f, fill = false))
+                                            Spacer(Modifier.width(4.dp))
                                             WinlatorActionIconButton(
-                                                icon = Icons.Filled.Settings,
+                                                iconRes = R.drawable.icon_help,
                                                 contentDescription = null,
                                                 onClick = { AppUtils.showHelpBox(context, view, R.string.dxwrapper_help_content) },
                                             )

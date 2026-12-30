@@ -635,4 +635,71 @@
     <string name="ctrl_target_left">十字键左</string>
     <string name="ctrl_target_right">十字键右</string>
     <string name="ctrl_target_hidden">隐藏</string>
+    <string name="box64_env_var_help__dynarec_safeflags"><![CDATA[
+        在 CALL/RET 指令和其他边缘情况下 FLAGS 模拟的行为。<br /><br />
+        <b>0</b> : 将 CALL/RET 标记为从不需要任何 FLAGS。<br />
+        <b>1</b> : 将大多数 RET 标记为需要 FLAGS，将大多数 CALL 标记为不需要。<br />
+        <b>2</b> : 将所有 CALL/RET 都标记为需要 FLAGS。同时也处理所有边缘情况。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_fastnan"><![CDATA[
+        启用或禁用快速 NaN 处理。<br /><br />
+        <b>0</b> : 精确模拟 x86 上的 -NaN 生成。<br />
+        <b>1</b> : 不对 -NaN 生成做任何特殊处理，速度更快。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_fastround"><![CDATA[
+        启用或禁用快速舍入。<br /><br />
+        <b>0</b> : 生成 float/double -> int 舍入，并使用当前舍入模式进行 float/double 计算，类似 x86。<br />
+        <b>1</b> : 不对边缘情况的舍入做任何特殊处理，速度更快。<br />
+        <b>2</b> : 使用当前舍入模式生成 float/double -> int 舍入（类似 x86），但使用快速的 int -> float/double 转换。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_x87double"><![CDATA[
+        强制使用 float/double 进行 x87 模拟。<br /><br />
+        <b>0</b> : 尝试在可能的情况下对 x87 模拟使用 float。<br />
+        <b>1</b> : 仅对 x87 模拟使用 Double。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_bigblock"><![CDATA[
+        尝试构建更大的代码块以提高性能。<br /><br />
+        <b>0</b> : 不尝试构建尽可能大的代码块，适用于使用大量线程和 JIT 的程序（如 Unity）。<br />
+        <b>1</b> : 尽可能构建大的代码块。<br />
+        <b>2</b> : 构建更大的代码块，代码块重叠时不停止，但仅针对 elf 内存中的代码块。<br />
+        <b>3</b> : 构建更大的代码块，代码块重叠时不停止，适用于所有类型的内存，因此也对 Wine 程序有用。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_strongmem"><![CDATA[
+        开启或关闭 x86 强内存模型的模拟。<br /><br />
+        <b>0</b> : 不做任何特殊处理。<br />
+        <b>1</b> : 在写入内存时启用以有限方式模拟 x86 强内存模型的内存屏障。<br />
+        <b>2</b> : 包含 1 的全部内容，外加 SIMD 指令的内存屏障。<br />
+        <b>3</b> : 包含 2 的全部内容，外加定期添加更多内存屏障。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_weakbarrier"><![CDATA[
+        调整内存屏障，以降低 strongmem 带来的性能影响。<br /><br />
+        <b>0</b> : 使用常规安全屏障。<br />
+        <b>1</b> : 使用弱屏障以获得更高的性能提升。<br />
+        <b>2</b> : 包含 1 的全部内容，并禁用最后的写屏障。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_forward"><![CDATA[
+        定义构建代码块时允许的最大前向跳转值。仅接受 0、128、256、512 和 1024；其他值将回退为 128。<br /><br />
+        <b>0</b> : 无前向跳转值。当前代码块结束时，即使存在之前的前向跳转也不尝试继续前进。<br />
+        <b>128</b> : 允许代码块结束与下一个前向跳转之间最多 128 字节的间隙。<br />
+        <b>256</b> : 允许代码块结束与下一个前向跳转之间最多 256 字节的间隙。<br />
+        <b>512</b> : 允许代码块结束与下一个前向跳转之间最多 512 字节的间隙。<br />
+        <b>1024</b> : 允许代码块结束与下一个前向跳转之间最多 1024 字节的间隙。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_callret"><![CDATA[
+        优化 CALL/RET 指令。<br /><br />
+        <b>0</b> : 不优化 CALL/RET，使用跳转表。<br />
+        <b>1</b> : 尝试优化 CALL/RET，在可能的情况下跳过跳转表。<br />
+        <b>2</b> : 尝试优化 CALL/RET，在可能的情况下跳过跳转表，同时增加对返回到脏/已修改代码块的代码的处理。<br />
+        <b>3</b> : 在 2 的基础上，额外跟踪代码块的使用情况，避免回收仍在使用中的代码块。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_wait"><![CDATA[
+        是否等待代码块构建完成。<br /><br />
+        <b>0</b> : 不等待，改用解释器，可能在大量多线程或 JIT 程序上略微加速。<br />
+        <b>1</b> : 等待代码块构建完成。
+    ]]></string>
+    <string name="box64_env_var_help__dynarec_nativeflags"><![CDATA[
+        启用或禁用原生 FLAGS 的使用。<br /><br />
+        <b>0</b> : 不使用原生 FLAGS。<br />
+        <b>1</b> : 在可能的情况下使用原生 FLAGS。
+    ]]></string>
 </resources>
