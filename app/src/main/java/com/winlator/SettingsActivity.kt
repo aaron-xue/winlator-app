@@ -22,7 +22,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentManager
 import com.winlator.core.MmkvPreferences
 import com.winlator.container.ContainerManager
-import com.winlator.contentdialog.AboutDialog
 import com.winlator.core.AppUtils
 import com.winlator.ui.GamepadKeyHint
 import com.winlator.ui.MainScreen
@@ -247,7 +246,7 @@ class SettingsActivity : BaseActivity() {
     fun navigate(itemId: Int) {
         // 已在目标页面时无需重建 Fragment（例如左右分栏跳转时重选当前项），
         // 此时依赖 SettingsPaneFocusBridge 让右侧内容重新聚焦第一个元素即可。
-        if (itemId != R.id.menu_item_about && itemId == selectedMenuItemId && currentFragment != null) {
+        if (itemId == selectedMenuItemId && currentFragment != null) {
             return
         }
 
@@ -262,7 +261,7 @@ class SettingsActivity : BaseActivity() {
             R.id.menu_item_input_controls -> showFragment(InputControlsFragment(selectedProfileId))
             R.id.menu_item_components -> showFragment(ComponentsFragment())
             R.id.menu_item_settings -> showFragment(SettingsFragment())
-            R.id.menu_item_about -> AboutDialog(this).show()
+            R.id.menu_item_about -> showFragment(SystemInfoFragment())
         }
     }
 
