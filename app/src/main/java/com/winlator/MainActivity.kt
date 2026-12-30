@@ -110,6 +110,8 @@ class MainActivity : BaseActivity() {
         const val PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE: Byte = 1
         const val EDIT_INPUT_CONTROLS_REQUEST_CODE: Byte = 3
         const val OPEN_DIRECTORY_REQUEST_CODE: Byte = 4
+        const val KEY_LAST_SELECTED_INDEX = "last_selected_shortcut_index"
+        const val EXTRA_APP_RESTARTED = "app_restarted"
     }
 
     private lateinit var preferences: SharedPreferences
@@ -133,6 +135,9 @@ class MainActivity : BaseActivity() {
         manager = ContainerManager(this)
 
         val intent = intent
+        if (intent.getBooleanExtra(EXTRA_APP_RESTARTED, false)) {
+            selectedIndex = preferences.getInt(KEY_LAST_SELECTED_INDEX, 0)
+        }
         forwardToSettings = savedInstanceState == null && shouldOpenSettings(intent)
         if (forwardToSettings) {
             openSettings(intent)
@@ -205,6 +210,7 @@ class MainActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         GamepadDispatcher.setHandler(null)
+        preferences.edit().putInt(KEY_LAST_SELECTED_INDEX, selectedIndex).apply()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -274,7 +280,9 @@ class MainActivity : BaseActivity() {
     private fun FileManagerContent() {
         val selected = itemsList.getOrNull(selectedIndex)
         LaunchedEffect(itemsList.size) {
-            selectedIndex = selectedIndex.coerceIn(0, (itemsList.size - 1).coerceAtLeast(0))
+            if (itemsList.isNotEmpty()) {
+                selectedIndex = selectedIndex.coerceIn(0, itemsList.size - 1)
+            }
         }
 
         Box(Modifier.fillMaxSize()) {

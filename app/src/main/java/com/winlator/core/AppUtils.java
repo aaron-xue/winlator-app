@@ -77,6 +77,8 @@ public abstract class AppUtils {
             if (options.startPath != null) mainIntent.putExtra("start_path", options.startPath);
         }
 
+        mainIntent.putExtra("app_restarted", true);
+
         context.startActivity(mainIntent);
         Runtime.getRuntime().exit(0);
     }
