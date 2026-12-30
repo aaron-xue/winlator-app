@@ -1,5 +1,6 @@
 package com.winlator.ui
 
+import android.content.Context
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import com.winlator.R
+import com.winlator.core.GeneralComponents
 import com.winlator.math.Mathf
 import com.winlator.ui.theme.LocalDarkTheme
 import com.winlator.widget.SeekBar
@@ -1311,4 +1315,81 @@ fun WinlatorColorPicker(
             }
         }
     }
+}
+
+/**
+ * 带标签的下拉框：WinlatorFieldLabel + WinlatorDropdown 组合。
+ *
+ * 手柄交互完全复用 WinlatorDropdown 内部的 winlatorFocusRing / controllerConfirm 体系：
+ * 方向键导航高亮时显示焦点描边，按 A 键展开选项。
+ */
+@Composable
+fun WinlatorDropdownField(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    WinlatorFieldLabel(label)
+    WinlatorDropdown(
+        items = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelected,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+/**
+ * 组件版本选择器：标签 + 异步加载版本列表的下拉框。
+ *
+ * 通过 GeneralComponents.loadVersions 异步加载内置 / 已安装的组件版本，
+ * 复用 WinlatorDropdown 的 winlatorFocusRing / controllerConfirm 手柄导航体系。
+ */
+@Composable
+fun WinlatorComponentVersionSelector(
+    type: GeneralComponents.Type,
+    label: String,
+    initialVersion: String,
+    defaultVersion: String,
+    onSelectedVersion: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val versionOptions = remember { mutableStateListOf<String>() }
+    var selectedVersion by remember { mutableStateOf(initialVersion) }
+
+    val controller = remember {
+        object : GeneralComponents.ComponentVersionController {
+            override fun getContext(): Context = context
+
+            override fun getSelectedItem(): String = selectedVersion
+
+            override fun onVersionsChanged(items: ArrayList<String>, selectedItem: String) {
+                versionOptions.clear()
+                versionOptions.addAll(items)
+                selectedVersion = selectedItem
+                onSelectedVersion(selectedItem)
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        GeneralComponents.loadVersions(type, controller, initialVersion, defaultVersion)
+    }
+
+    WinlatorDropdownField(
+        label = label,
+        options = versionOptions.toList(),
+        selectedIndex = versionOptions.indexOf(selectedVersion).coerceAtLeast(0),
+        onSelected = { index ->
+            if (index in versionOptions.indices) {
+                selectedVersion = versionOptions[index]
+                onSelectedVersion(versionOptions[index])
+            }
+        },
+        modifier = modifier.fillMaxWidth(),
+    )
 }

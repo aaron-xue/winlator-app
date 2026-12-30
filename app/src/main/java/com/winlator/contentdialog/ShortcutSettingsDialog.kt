@@ -428,7 +428,7 @@ class ShortcutSettingsDialog(
                 StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]),
                 StringUtils.parseIdentifier(openglDriverOptions[openglDriverPosition]),
             ).joinToString(",")
-            val dxWrapper = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+            val dxWrapper = StringUtils.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
             val dxWrapperConfig = "${direct3DWrapperConfigAnchor.tag}|${directX12WrapperConfigAnchor.tag}"
             val graphicsDriverConfig = "${vulkanDriverConfigAnchor.tag}|${openglDriverConfigAnchor.tag}"
             val audioDriverConfig = audioDriverConfigAnchor.tag.toString()
@@ -698,12 +698,12 @@ class ShortcutSettingsDialog(
                                                 options = direct3DWrapperOptions,
                                                 selectedIndex = direct3DWrapperPosition,
                                                 onSelected = { index ->
-                                                    val newId = DXWrappers.parseIdentifier(direct3DWrapperOptions[index])
-                                                    val oldId = DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
+                                                    val newId = StringUtils.parseIdentifier(direct3DWrapperOptions[index])
+                                                    val oldId = StringUtils.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition])
                                                     if (newId != oldId) direct3DWrapperConfigAnchor.tag = ""
                                                     direct3DWrapperPosition = index
                                                 },
-                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), direct3DWrapperConfigAnchor) },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(StringUtils.parseIdentifier(direct3DWrapperOptions[direct3DWrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), direct3DWrapperConfigAnchor) },
                                                 modifier = Modifier.weight(1f),
                                             )
                                             DriverSelectionCell(
@@ -711,7 +711,7 @@ class ShortcutSettingsDialog(
                                                 options = directX12WrapperOptions,
                                                 selectedIndex = directX12WrapperPosition,
                                                 onSelected = { directX12WrapperPosition = it },
-                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(DXWrappers.parseIdentifier(directX12WrapperOptions[directX12WrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), directX12WrapperConfigAnchor) },
+                                                onOpenConfig = { DXWrapperPicker.showDXWrapperConfigDialog(StringUtils.parseIdentifier(directX12WrapperOptions[directX12WrapperPosition]), StringUtils.parseIdentifier(vulkanDriverOptions[vulkanDriverPosition]), directX12WrapperConfigAnchor) },
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
