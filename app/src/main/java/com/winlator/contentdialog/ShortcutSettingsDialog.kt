@@ -65,15 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.winlator.core.MmkvPreferences
-import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.launch
 import com.winlator.R
+import com.winlator.MainActivity
 import com.winlator.SettingsFragment
-import com.winlator.ShortcutsFragment
 import com.winlator.box64.Box64PresetManager
 import com.winlator.container.Container
 import com.winlator.container.DXWrapperPicker
@@ -121,16 +119,15 @@ import com.winlator.winhandler.GamepadHandler
 import java.io.File
 
 class ShortcutSettingsDialog(
-    private val fragment: ShortcutsFragment,
+    private val activity: MainActivity,
     private val shortcut: Shortcut,
 ) {
     private var dialog: Dialog? = null
     private var onDismissCallback: (() -> Unit)? = null
-    private val inputControlsManager by lazy { InputControlsManager(fragment.requireContext()) }
+    private val inputControlsManager by lazy { InputControlsManager(activity) }
 
     fun show(onDismiss: (() -> Unit)? = null) {
         onDismissCallback = onDismiss
-        val activity = fragment.requireActivity()
         if (dialog != null || activity.isFinishing || activity.isDestroyed) return
 
         val preferences = MmkvPreferences.getDefault()
@@ -153,8 +150,8 @@ class ShortcutSettingsDialog(
             ViewGroup.LayoutParams.MATCH_PARENT
         )
 
-        if (activity is LifecycleOwner) composeView.setViewTreeLifecycleOwner(activity)
-        if (activity is SavedStateRegistryOwner) composeView.setViewTreeSavedStateRegistryOwner(activity)
+        composeView.setViewTreeLifecycleOwner(activity)
+        composeView.setViewTreeSavedStateRegistryOwner(activity)
 
         composeView.setContent {
             WinlatorTheme(darkTheme = darkTheme) {
@@ -190,7 +187,7 @@ class ShortcutSettingsDialog(
 
     @Composable
     private fun SettingsContent(onClose: () -> Unit) {
-        val context = fragment.requireContext()
+        val context = activity
         val view = LocalView.current
 
         val screenSizeOptions = context.resources.getStringArray(R.array.screen_size_entries).toList()
@@ -793,7 +790,7 @@ class ShortcutSettingsDialog(
                                         )
                                     }
                                 }
-                                1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, fragment.requireActivity())
+                                1 -> WinComponentsTab(winComponents, winComponentOptions, shortcut.container, activity)
                                 2 -> EnvVarsTab(envVarsState)
                                 3 -> {
                                     WinlatorCard {
@@ -961,7 +958,7 @@ class ShortcutSettingsDialog(
             newFile = File(parent, cleanedName + ".lnk")
             if (!newFile.isFile) linkFile.renameTo(newFile)
         }
-        fragment.refreshContent()
+        activity.refreshContent()
     }
 
     private fun resolveScreenSizePosition(options: List<String>, value: String): Int {

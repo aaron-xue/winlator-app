@@ -98,11 +98,6 @@ abstract class BaseActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val fragment = currentFragment
-        if ((newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-                newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && fragment is ShortcutsFragment) {
-            fragment.onOrientationChanged()
-        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
