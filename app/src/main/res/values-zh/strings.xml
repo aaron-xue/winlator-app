@@ -234,7 +234,6 @@
     <string name="disable_mouse_input">禁用鼠标输入</string>
     <string name="hide_mouse_cursor">隐藏鼠标光标</string>
     <string name="move_cursor_to_touchpoint">鼠标跟手</string>
-    <string name="dpi_font_size">DPI（字体大小）</string>
     <string name="gamepad_model">手柄型号</string>
     <string name="file_manager">文件管理器</string>
     <string name="documents">文档</string>

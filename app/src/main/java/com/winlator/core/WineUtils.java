@@ -376,35 +376,34 @@ public abstract class WineUtils {
         registryEditor.setStringValues("Software\\Microsoft\\Windows\\CurrentVersion\\Fonts", wineFonts);
         registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", wineFonts);
 
-        // 中文字体：思源黑体 SC（Noto Sans SC），挂到常见中文名字上，供请求中文字体的程序命中
+        // 中文字体：宋体（SimSun）与细明体（MingLiU），所有中文名统一挂到宋体/细明体
         final String[][] cjkFonts = {
-            {"Noto Sans SC (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\NotoSansSC.ttf"},
-            {"Microsoft YaHei (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\NotoSansSC.ttf"},
-            {"Microsoft YaHei UI (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\NotoSansSC.ttf"},
-            {"SimSun (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\NotoSansSC.ttf"},
-            {"SimHei (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\NotoSansSC.ttf"}
+            {"SimSun (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\simsun.ttf"},
+            {"NSimSun (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\simsun.ttf"},
+            {"MingLiU (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\MingLiU.ttf"},
+            {"PMingLiU (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\MingLiU.ttf"},
+            {"SimHei (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\simsun.ttf"},
+            {"Microsoft YaHei (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\simsun.ttf"},
+            {"Microsoft YaHei UI (TrueType)", "Z:\\opt\\wine\\share\\wine\\fonts\\simsun.ttf"}
         };
 
         registryEditor.setStringValues("Software\\Microsoft\\Windows\\CurrentVersion\\Fonts", cjkFonts);
         registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", cjkFonts);
 
-        // 字体替换：把常见中文字体名与系统默认 GUI 字体映射到 Noto Sans SC，避免请求不到中文字体而显示方块
+        // 字体替换：把常见中文字体别名与系统默认 GUI 字体映射到宋体/细明体，避免请求不到中文字体而显示方块
         final String[][] fontSubstitutes = {
-            {"MS Shell Dlg", "Noto Sans SC"},
-            {"MS Shell Dlg 2", "Noto Sans SC"},
-            {"SimSun", "Noto Sans SC"},
-            {"NSimSun", "Noto Sans SC"},
-            {"SimHei", "Noto Sans SC"},
-            {"Microsoft YaHei", "Noto Sans SC"},
-            {"Microsoft YaHei UI", "Noto Sans SC"},
-            {"KaiTi", "Noto Sans SC"},
-            {"FangSong", "Noto Sans SC"},
-            {"宋体", "Noto Sans SC"},
-            {"新宋体", "Noto Sans SC"},
-            {"黑体", "Noto Sans SC"},
-            {"微软雅黑", "Noto Sans SC"},
-            {"楷体", "Noto Sans SC"},
-            {"仿宋", "Noto Sans SC"}
+            {"MS Shell Dlg", "SimSun"},
+            {"MS Shell Dlg 2", "SimSun"},
+            {"宋体", "SimSun"},
+            {"新宋体", "NSimSun"},
+            {"细明体", "MingLiU"},
+            {"新细明体", "PMingLiU"},
+            {"黑体", "SimHei"},
+            {"微软雅黑", "Microsoft YaHei"},
+            {"KaiTi", "SimSun"},
+            {"楷体", "SimSun"},
+            {"FangSong", "SimSun"},
+            {"仿宋", "SimSun"}
         };
 
         registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes", fontSubstitutes);

@@ -469,21 +469,18 @@ class ContainerSettingsComposeDialog(
         val wineConfig = remember {
             val containerDir = if (isEditMode) currentContainer?.rootDir else null
             val userRegFile = File(containerDir, ".wine/user.reg")
-            var fontPosition = systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
-            var dpi = 96
+            var fontPosition = systemFontOptions.indexOf("SimSun").coerceAtLeast(0)
             var mouseWarpPosition = 0
             WineRegistryEditor(userRegFile).use { registryEditor ->
                 if (isEditMode) {
                     val msLogFont = MSLogFont().fromByteArray(registryEditor.getHexValues("Control Panel\\Desktop\\WindowMetrics", "CaptionFont"))
-                    fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("Noto Sans SC").coerceAtLeast(0)
+                    fontPosition = systemFontOptions.indexOfFirst { it == msLogFont.faceName }.takeIf { it >= 0 } ?: systemFontOptions.indexOf("SimSun").coerceAtLeast(0)
                 }
-                dpi = registryEditor.getDwordValue("Control Panel\\Desktop", "LogPixels", 96) ?: 96
                 mouseWarpPosition = mouseWarpOptions.indexOfFirst { it == registryEditor.getStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", "disable") }.coerceAtLeast(0)
             }
-            WineConfig(fontPosition, dpi, mouseWarpPosition)
+            WineConfig(fontPosition, mouseWarpPosition)
         }
         var systemFontPosition by remember { mutableStateOf(wineConfig.fontPosition) }
-        var dpi by remember { mutableStateOf(wineConfig.dpi.toFloat()) }
         var mouseWarpOverridePosition by remember { mutableStateOf(wineConfig.mouseWarpPosition) }
 
         // Windows version (advanced section)
@@ -578,7 +575,6 @@ class ContainerSettingsComposeDialog(
             val userRegFile = File(target.rootDir, ".wine/user.reg")
             WineRegistryEditor(userRegFile).use { registryEditor ->
                 WineUtils.setSystemFont(registryEditor, systemFontOptions[systemFontPosition])
-                registryEditor.setDwordValue("Control Panel\\Desktop", "LogPixels", dpi.toInt())
                 val mouseWarpOverrideValues = arrayOf("disable", "enable", "force")
                 registryEditor.setStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", mouseWarpOverrideValues[mouseWarpOverridePosition])
                 registryEditor.setStringValue("Software\\Wine\\Direct3D", "shader_backend", "glsl")
@@ -1046,8 +1042,6 @@ class ContainerSettingsComposeDialog(
                                     systemFontOptions = systemFontOptions,
                                     systemFontPosition = systemFontPosition,
                                     onSystemFontChange = { systemFontPosition = it },
-                                    dpi = dpi,
-                                    onDpiChange = { dpi = it },
                                     mouseWarpOptions = mouseWarpOptions,
                                     mouseWarpOverridePosition = mouseWarpOverridePosition,
                                     onMouseWarpOverrideChange = { mouseWarpOverridePosition = it },
@@ -1168,7 +1162,7 @@ class ContainerSettingsComposeDialog(
         MmkvPreferences.getDefault().getString("box64_preset", Box64Preset.DEFAULT) ?: Box64Preset.DEFAULT
 }
 
-private data class WineConfig(val fontPosition: Int, val dpi: Int, val mouseWarpPosition: Int)
+private data class WineConfig(val fontPosition: Int, val mouseWarpPosition: Int)
 
 internal class WinComponentState(val name: String, val label: String, initialValue: Int) {
     var value by mutableStateOf(initialValue)
@@ -1394,8 +1388,6 @@ private fun WineConfigurationTab(
     systemFontOptions: List<String>,
     systemFontPosition: Int,
     onSystemFontChange: (Int) -> Unit,
-    dpi: Float,
-    onDpiChange: (Float) -> Unit,
     mouseWarpOptions: List<String>,
     mouseWarpOverridePosition: Int,
     onMouseWarpOverrideChange: (Int) -> Unit,
@@ -1455,15 +1447,6 @@ private fun WineConfigurationTab(
                 options = systemFontOptions,
                 selectedIndex = systemFontPosition,
                 onSelected = onSystemFontChange,
-            )
-
-            FieldLabel(context.getString(R.string.dpi_font_size))
-            WinlatorSeekBar(
-                value = dpi,
-                onValueChange = onDpiChange,
-                valueRange = 96f..240f,
-                step = 24f,
-                suffix = " dpi",
             )
         }
 
