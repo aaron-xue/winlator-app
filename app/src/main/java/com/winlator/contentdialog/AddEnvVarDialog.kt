@@ -29,8 +29,8 @@ class AddEnvVarDialog(
     private val onAdd: (name: String, value: String) -> Unit,
 ) : ComposeConfigDialog(anchor, anchor.context.getString(R.string.new_environment_variable)) {
 
-    private var name = ""
-    private var value = ""
+    private var name by mutableStateOf("")
+    private var value by mutableStateOf("")
 
     override fun onConfirm() {
         val normalizedName = name.trim().replace(" ", "")
